@@ -74,7 +74,12 @@ namespace FireTabletManager
 
         public static ManualRun ReadManual()
         {
-            try { return new JavaScriptSerializer().Deserialize<ManualRun>(File.ReadAllText(ManualFile)); }
+            try
+            {
+                var run = new JavaScriptSerializer().Deserialize<ManualRun>(File.ReadAllText(ManualFile));
+                if (run != null && run.At.Kind == DateTimeKind.Utc) run.At = run.At.ToLocalTime(); // saved times come back as UTC
+                return run;
+            }
             catch (Exception) { return null; }
         }
 

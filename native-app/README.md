@@ -20,7 +20,7 @@ A tray app for the Fire tablets, built like BusyLightz: C#, no installs needed t
 One window with a sidebar: **Overview** (a tile per tablet and the sync state), a page per tablet, and **Settings** (General, Screens, About).
 - A photo frame's page holds the photo sync (with a progress bar), the sync schedule and the slideshow options: seconds per photo, and switches for descriptions, the countdown timer and transitions.
 - A tracker's page holds **Update this tablet**.
-- **Save and send to tablet** / **Save and send to tablets** put the page and settings on the tablets and reload them in seconds, without a full photo sync. **Sync now** also reloads the photo frames when it finishes.
+- **Update this tablet** and **Save and send to tablets** put the page and settings on the tablets and reload them in seconds, without a full photo sync. **Sync now** also reloads the photo frames when it finishes.
 
 ## Where it runs
 **Shared iCloud Photo Frame needs a helper app on a Windows PC to do the sync.** The tablet cannot fetch the album by itself. The helper is KrabbzDev-FireTabletMonitor: the PC must be on the same network as the tablet, switched on with someone signed in at 3 AM (or it runs when the PC is next on), and have Node.js.

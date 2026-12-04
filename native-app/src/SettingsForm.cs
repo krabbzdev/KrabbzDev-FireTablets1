@@ -252,7 +252,7 @@ namespace FireTabletManager
                 catch (Exception e) { scheduleNote.Text = e.Message; }
                 if (!IsDisposed) saveSchedule.Enabled = true;
             }, true);
-            Page("Photo Frame", "Needs this app on a Windows PC to do the sync. Changes reach the tablet at the next sync run from this PC; press Reload page on the tablet card to see them at once.",
+            Page("Photo Frame", "The sync schedule, and how the slideshow looks. Update this tablet puts the slideshow choices on the tablet and reloads it.",
                 Ui.Label("Sync schedule", false, 10f, true),
                 Ui.Row(Ui.Label("Run the sync"), repeat, Ui.Label("starting at"), hour, minute),
                 Ui.Row(days),
@@ -261,16 +261,15 @@ namespace FireTabletManager
                 Ui.Label("Slideshow", false, 10f, true),
                 Ui.Row(Ui.Label("Seconds per photo"), seconds),
                 labels, timer, transitions,
-                Ui.Row(Ui.Button("Save and send to tablet", async () =>
+                Ui.Row(Ui.Button("Update this tablet", "update", async () =>
                     {
                         settings.PhotoSeconds = (int)seconds.Value; settings.HideLabels = !labels.Checked; settings.HideTimer = !timer.Checked; settings.NoTransitions = !transitions.Checked;
                         Save(); PhotoSettingsSaved();
-                        saved.Text = "Saved. It applies at the next sync.";
+                        saved.Text = "Saved.";
                         if (SendFrames == null) return;
                         saved.Text = "Saved. Sending...";
                         try { saved.Text = await SendFrames(); } catch (Exception e) { saved.Text = e.Message; }
-                    }, true),
-                    Ui.Button("iCloud album link", () => AlbumLink())),
+                    }, true)),
                 saved);
         }
 

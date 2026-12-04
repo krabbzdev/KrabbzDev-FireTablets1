@@ -536,8 +536,7 @@ namespace FireTabletManager
             both.Controls.Add(whereCard);
             both.Controls.Add(Ui.Stack(switches.ToArray()));
             both.Controls.Add(Ui.Stack(Ui.Label("TRACKER PAGE", true, 8f, true), Ui.Row(Ui.Label("Plane data from"), feeds), note,
-                Ui.Row(send, Ui.Button("Screen hours", "moon", () => OpenSettings(SettingsForm.ScreensPage)),
-                    Ui.Button("Get an online ADS-B key", () => SettingsForm.Open("https://flyitalyadsb.com/data/api/")),
+                Ui.Row(send, Ui.Button("Get an online ADS-B key", () => SettingsForm.Open("https://flyitalyadsb.com/data/api/")),
                     Ui.Button("Tracker guide", () => SettingsForm.Open(Updater.ProjectPage + "/tree/main/flight-tracker"))), result));
             return both;
         }
