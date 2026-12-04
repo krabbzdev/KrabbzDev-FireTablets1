@@ -49,7 +49,7 @@ namespace FireTabletManager
             MinimumSize = new Size(700, 480);
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = Ui.Back; ForeColor = Ui.Ink; Font = new Font("Segoe UI", 9f);
-            Icon = Ui.StatusIcon(Light.Ok);
+            Icon = Ui.AppIcon();
             Ui.TitleBar(this);
 
             syncHead = Ui.Chip("Checking...");
@@ -455,6 +455,22 @@ namespace FireTabletManager
         {
             var result = Ui.Label("", true);
             result.MaximumSize = new Size(660, 0);
+            // A change on this page goes to the tablet by itself a moment later, so there is no second button to remember.
+            Action<string> say = text => result.Text = text;
+            var later = new Timer { Interval = 1500 };
+            bool sending = false, again = false;
+            Func<Task> push = null;
+            push = async () =>
+            {
+                if (sending) { again = true; return; }
+                sending = true;
+                say("Updating " + t.Name + "...");
+                try { say(await SendPages(new List<Tablet> { t })); } catch (Exception e) { say(e.Message); }
+                sending = false;
+                if (again) { again = false; later.Start(); }
+            };
+            later.Tick += (s, e) => { later.Stop(); var ignored = push(); };
+            Action updateSoon = () => { later.Stop(); later.Start(); };
             Button send = null;
             send = Ui.Button("Update this tablet", "update", async () =>
             {
@@ -467,8 +483,8 @@ namespace FireTabletManager
             var feeds = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 330, FlatStyle = FlatStyle.Flat, BackColor = Ui.Soft, ForeColor = Ui.Ink, Margin = new Padding(0, 0, 8, 8) };
             feeds.Items.AddRange(new object[] { "My own ADS-B receiver, such as a Raspberry Pi (fastest)", "FlyItaly ADSB (free key, every 10 seconds)", "adsb.fi: no receiver or key needed (every 10 seconds)", "OpenSky (no key, every 4 minutes)" });
             feeds.SelectedIndex = Math.Max(0, Array.IndexOf(AppSettings.AdsbSources, settings.AdsbSource ?? ""));
-            feeds.SelectedIndexChanged += (s, e) => { settings.AdsbSource = AppSettings.AdsbSources[feeds.SelectedIndex]; try { settings.Save(); } catch (Exception) { } result.Text = "Saved. Press Update this tablet to use it."; };
-            var note = Ui.Label("Update this tablet puts the newest tracker page on the tablet, with your screen hours and plane data choice, and reloads it. Needs Node.js on this PC. No receiver of your own? Choose adsb.fi: it needs nothing else. If My own receiver is chosen but no receiver address is saved, adsb.fi is used until one is. The online choices are new and not yet proven on a tablet; FlyItaly also needs its key in tracker-adsb.js on the tablet.", true);
+            feeds.SelectedIndexChanged += (s, e) => { settings.AdsbSource = AppSettings.AdsbSources[feeds.SelectedIndex]; try { settings.Save(); } catch (Exception) { } updateSoon(); };
+            var note = Ui.Label("Changes on this page go to the tablet by themselves a moment after you make them. Update this tablet sends everything again. Needs Node.js on this PC. No receiver of your own? Choose adsb.fi: it needs nothing else. If My own receiver is chosen but no receiver address is saved, adsb.fi is used until one is. The online choices are new and not yet proven on a tablet; FlyItaly also needs its key in tracker-adsb.js on the tablet.", true);
             note.MaximumSize = new Size(660, 0);
             // Where: the weather town, the map address and the receiver.
             var inv = System.Globalization.CultureInfo.InvariantCulture;
@@ -481,7 +497,7 @@ namespace FireTabletManager
                 weatherIs.Text = settings.WeatherLat == null ? "Tampa, FL (the starting place)" : settings.TrackerPlace;
                 mapIs.Text = settings.MapLat == null ? (settings.WeatherLat == null ? "The City of Tampa (the starting place)" : "Same as the weather town") : (string.IsNullOrEmpty(settings.MapLabel) ? settings.MapLat.Value.ToString(inv) + ", " + settings.MapLon.Value.ToString(inv) : settings.MapLabel);
             };
-            Action savedWhere = () => { settings.Clean(); try { settings.Save(); whereNote.Text = "Saved. Press Update this tablet to use it."; } catch (Exception e) { whereNote.Text = "Could not save: " + e.Message; } showWhere(); };
+            Action savedWhere = () => { settings.Clean(); try { settings.Save(); updateSoon(); } catch (Exception e) { whereNote.Text = "Could not save: " + e.Message; } showWhere(); };
             showWhere();
             var findTown = Ui.Button("Search city or town", "search", () =>
             {
@@ -515,7 +531,7 @@ namespace FireTabletManager
                         pi.Text = receivers[0];
                         settings.PiAddress = receivers[0];
                         savedWhere();
-                        whereNote.Text = "Found " + receivers[0] + (receivers.Count > 1 ? " (also: " + string.Join(", ", receivers.Skip(1).ToArray()) + ")" : "") + " and saved it. Press Update this tablet to use it.";
+                        whereNote.Text = "Found " + receivers[0] + (receivers.Count > 1 ? " (also: " + string.Join(", ", receivers.Skip(1).ToArray()) + ")" : "") + " and saved it.";
                     }
                 }
                 catch (Exception e) { whereNote.Text = "The search did not work: " + e.Message; }
@@ -547,12 +563,13 @@ namespace FireTabletManager
                     if (!sw.Checked) hidden.Add(key);
                     settings.TrackerHide = string.Join(",", hidden.ToArray());
                     settings.Clean();
-                    try { settings.Save(); showNote.Text = "Saved. Press Update this tablet to use it."; } catch (Exception ex) { showNote.Text = "Could not save: " + ex.Message; }
+                    try { settings.Save(); updateSoon(); } catch (Exception ex) { showNote.Text = "Could not save: " + ex.Message; }
                 };
                 switches.Add(sw);
             }
             switches.Add(Ui.Label("The flight number always shows on a plane card.", true));
             switches.Add(showNote);
+            say = text => { result.Text = whereNote.Text = showNote.Text = text; };
             var both = Column();
             both.Controls.Add(whereCard);
             both.Controls.Add(Ui.Stack(switches.ToArray()));

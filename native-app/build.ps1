@@ -36,7 +36,7 @@ using System.Reflection;
 "@ | Set-Content "$build\AssemblyInfo.cs" -Encoding utf8
 
 Write-Host 'Compiling...'
-Invoke-Tool $csc (@('/nologo', '/optimize+', '/target:winexe', "/out:$build\FireTabletManager.exe") + $refs + $src + "$build\AssemblyInfo.cs")
+Invoke-Tool $csc (@('/nologo', '/optimize+', '/target:winexe', "/win32icon:$root\installer\app.ico", "/out:$build\FireTabletManager.exe") + $refs + $src + "$build\AssemblyInfo.cs")
 
 Write-Host 'Building MSI...'
 Invoke-Tool "$wix\candle.exe" @('-nologo', '-arch', 'x64', '-ext', 'WixUtilExtension', "-dVersion=$Version", "-dBuildDir=$build", "-dRepoDir=$repo",

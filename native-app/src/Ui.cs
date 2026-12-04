@@ -43,36 +43,46 @@ namespace FireTabletManager
             if (Icons.TryGetValue(light, out cached)) return cached;
             using (var bmp = new Bitmap(32, 32))
             {
-                using (var g = Graphics.FromImage(bmp))
-                {
-                    g.SmoothingMode = SmoothingMode.AntiAlias;
-                    using (var flame = new GraphicsPath())
-                    {
-                        flame.AddBezier(16, 0, 24, 6, 31, 12, 30, 21);
-                        flame.AddBezier(30, 21, 29, 28, 23, 32, 16, 32);
-                        flame.AddBezier(16, 32, 8, 32, 2, 27, 2, 20);
-                        flame.AddBezier(2, 20, 2, 15, 6, 12, 7, 7);
-                        flame.AddBezier(7, 7, 10, 10, 11, 12, 12, 13);
-                        flame.AddBezier(12, 13, 12, 8, 13, 4, 16, 0);
-                        using (var outer = new SolidBrush(Color.FromArgb(255, 87, 34))) g.FillPath(outer, flame);
-                        var m = new Matrix(); m.Translate(16, 33); m.Scale(0.62f, 0.62f); m.Translate(-16, -33);
-                        flame.Transform(m);
-                        using (var inner = new SolidBrush(Color.FromArgb(255, 204, 51))) g.FillPath(inner, flame);
-                    }
-                    using (var body = new SolidBrush(Color.FromArgb(13, 27, 46)))
-                    using (var edge = new Pen(Color.White, 1.6f))
-                    using (var screen = new SolidBrush(Sky))
-                    using (var path = Rounded(new RectangleF(9, 11, 14, 19), 2.5f))
-                    {
-                        g.FillPath(body, path); g.DrawPath(edge, path);
-                        g.FillRectangle(screen, 11.5f, 14, 9, 11);
-                    }
-                    if (light != Light.Ok)
-                        using (var dot = new SolidBrush(ColorOf(light)))
-                        using (var ring = new Pen(Color.White, 2)) { g.FillEllipse(dot, 19, 19, 12, 12); g.DrawEllipse(ring, 19, 19, 12, 12); }
-                }
+                using (var g = Graphics.FromImage(bmp)) PaintIcon(g, light);
                 return Icons[light] = Icon.FromHandle(bmp.GetHicon());
             }
+        }
+
+        // The app's picture, a tablet on fire, on a 32 x 32 grid. The status dot shows when something needs attention.
+        public static void PaintIcon(Graphics g, Light light)
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var flame = new GraphicsPath())
+            {
+                flame.AddBezier(16, 0, 24, 6, 31, 12, 30, 21);
+                flame.AddBezier(30, 21, 29, 28, 23, 32, 16, 32);
+                flame.AddBezier(16, 32, 8, 32, 2, 27, 2, 20);
+                flame.AddBezier(2, 20, 2, 15, 6, 12, 7, 7);
+                flame.AddBezier(7, 7, 10, 10, 11, 12, 12, 13);
+                flame.AddBezier(12, 13, 12, 8, 13, 4, 16, 0);
+                using (var outer = new SolidBrush(Color.FromArgb(255, 87, 34))) g.FillPath(outer, flame);
+                var m = new Matrix(); m.Translate(16, 33); m.Scale(0.62f, 0.62f); m.Translate(-16, -33);
+                flame.Transform(m);
+                using (var inner = new SolidBrush(Color.FromArgb(255, 204, 51))) g.FillPath(inner, flame);
+            }
+            using (var body = new SolidBrush(Color.FromArgb(13, 27, 46)))
+            using (var edge = new Pen(Color.White, 1.6f))
+            using (var screen = new SolidBrush(Sky))
+            using (var path = Rounded(new RectangleF(9, 11, 14, 19), 2.5f))
+            {
+                g.FillPath(body, path); g.DrawPath(edge, path);
+                g.FillRectangle(screen, 11.5f, 14, 9, 11);
+            }
+            if (light != Light.Ok)
+                using (var dot = new SolidBrush(ColorOf(light)))
+                using (var ring = new Pen(Color.White, 2)) { g.FillEllipse(dot, 19, 19, 12, 12); g.DrawEllipse(ring, 19, 19, 12, 12); }
+        }
+
+        // The icon built into the program file (the taskbar uses it); the drawn one if that fails.
+        public static Icon AppIcon()
+        {
+            try { return Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? StatusIcon(Light.Ok); }
+            catch (Exception) { return StatusIcon(Light.Ok); }
         }
 
         public static Button Button(string text, string icon, Action click, bool primary = false)
@@ -170,6 +180,7 @@ namespace FireTabletManager
         {
             var form = new Form { Text = title, ClientSize = new Size(width, height), StartPosition = FormStartPosition.CenterParent, FormBorderStyle = FormBorderStyle.Sizable,
                 BackColor = Back, ForeColor = Ink, Font = new Font("Segoe UI", 9f), MinimizeBox = false, ShowInTaskbar = false };
+            form.Icon = StatusIcon(Light.Ok);
             TitleBar(form);
             return form;
         }
