@@ -27,12 +27,13 @@ namespace FireTabletManager
     {
         public readonly string Key;   // saved in tablets.json; "photos" and "tracker" have extra behavior
         public readonly string Name;
-        TabletOption(string key, string name) { Key = key; Name = name; }
+        public readonly string Note;  // what else this option needs, shown when it is picked
+        TabletOption(string key, string name, string note = "") { Key = key; Name = name; Note = note; }
         public override string ToString() { return Name; }
 
         public static readonly TabletOption[] All = {
-            new TabletOption("photos", "Shared iCloud Photo Frame"),
-            new TabletOption("tracker", "Flight and Weather Tracker"),
+            new TabletOption("photos", "Shared iCloud Photo Frame", "Needs this app on a Windows PC to do the sync."),
+            new TabletOption("tracker", "Flight and Weather Tracker", "Requires a Raspberry Pi ADS-B receiver on your network."),
             new TabletOption("other", "Other")
         };
         public static int IndexOf(string key)

@@ -6,7 +6,14 @@ An always-on kiosk for an old Amazon Fire HD 10 (7th gen, Fire OS 5.7.1.0 / Andr
 One static file, `flighttracker.html` (no server, no build step). It shows current weather and a 5-day forecast, NWS alerts, a live plane map from a home tar1090 feed, and a full-screen card (route, airline, aircraft type, photo) for planes overhead. Dims at night.
 
 ## Where it runs
+**Flight and Weather Tracker requires a Raspberry Pi running as an ADS-B receiver** (tar1090 feed) on the same network as the tablet. Online ADS-B instead of a Pi is not built or tested. See [online ADS-B notes](../ROADMAP-PUBLIC.md#flight-tracker-needs-a-raspberry-pi).
+
 On the Fire tablet, inside Fully Kiosk Browser (start URL `file:///sdcard/flighttracker.html`). It needs the home network to reach the ADS-B feed.
+
+## Recommended wall mount
+[Fire HD 10 (Gen 9 / 2019) Tablet Wall Mount](https://makerworld.com/en/models/684985-fire-hd-10-gen-9-2019-tablet-wall-mount) on MakerWorld (3D print, CC BY-NC-SA 4.0).
+
+It is made for the **9th gen (2019)** HD 10. The Office tablet is a **7th gen (2017)**: published body size is the same, but it charges by Micro USB instead of USB-C, so check the cable cut-out. Not test-printed. It does not fit the Fire Max 11.
 
 ## How to start
 1. `adb push flighttracker.html /sdcard/flighttracker.html`

@@ -17,11 +17,18 @@ The code was copied without its earlier git history, which stays in the two orig
 ## Where it runs
 **Shared iCloud Photo Frame needs a helper app on a Windows PC to do the sync.** The tablet cannot fetch the album by itself. The helper is Fire Tablet Manager: the PC must be on the same network as the tablet, switched on with someone signed in at 3 AM (or it runs when the PC is next on), and have Node.js.
 
+**Flight and Weather Tracker requires a Raspberry Pi running as an ADS-B receiver** (tar1090 feed) on the same network as the tablet. Online ADS-B instead of a Pi is not built or tested.
+
 | Part | Runs on |
 |---|---|
 | Photo frame page | Living Room Fire Max 11 (10.3.40.146), Fully Kiosk, from `/sdcard/photoframe` |
 | Nightly photo sync | Always-on Windows PC, `C:\PhotoFrameSync`, 3 AM |
 | Plane tracker | Office Fire HD 10 (10.3.40.150), Fully Kiosk |
+
+## Recommended wall mount (Fire HD 10)
+[Fire HD 10 (Gen 9 / 2019) Tablet Wall Mount](https://makerworld.com/en/models/684985-fire-hd-10-gen-9-2019-tablet-wall-mount) on MakerWorld (3D print, CC BY-NC-SA 4.0).
+
+It is made for the **9th gen (2019)** HD 10. The Office tablet is a **7th gen (2017)**: published body size is the same, but it charges by Micro USB instead of USB-C, so check the cable cut-out. Not test-printed. It does not fit the Fire Max 11.
 
 ## How to start
 - **Manager app:** see [native-app/README.md](native-app/README.md).

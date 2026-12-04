@@ -12,6 +12,8 @@ A tray app for the Fire tablets, built like BusyLightz: C#, no installs needed t
 ## Where it runs
 **Shared iCloud Photo Frame needs a helper app on a Windows PC to do the sync.** The tablet cannot fetch the album by itself. The helper is Fire Tablet Manager: the PC must be on the same network as the tablet, switched on with someone signed in at 3 AM (or it runs when the PC is next on), and have Node.js.
 
+**Flight and Weather Tracker requires a Raspberry Pi running as an ADS-B receiver** (tar1090 feed) on the same network as the tablet. Online ADS-B instead of a Pi is not built or tested.
+
 A Windows PC on the same network as the tablets. Installs for one user, no admin rights (setting up the nightly job asks once).
 
 ## How to start

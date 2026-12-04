@@ -12,13 +12,16 @@ namespace FireTabletManager
         // Returns true when the tablet was filled in and saved.
         public static bool EditTablet(IWin32Window owner, Tablet tablet, List<Tablet> all)
         {
-            using (var form = Ui.Dialog(tablet.Id == null ? "Add tablet" : "Edit tablet", 420, 260))
+            using (var form = Ui.Dialog(tablet.Id == null ? "Add tablet" : "Edit tablet", 420, 300))
             {
                 var name = Ui.Box(260); name.Text = tablet.Name ?? "";
                 var ip = Ui.Box(260); ip.Text = tablet.Ip ?? "";
                 var role = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
                 role.Items.AddRange(TabletOption.All);
                 role.SelectedIndex = TabletOption.IndexOf(tablet.Role);
+                var note = Ui.Label(TabletOption.All[role.SelectedIndex].Note, true);
+                note.MaximumSize = new System.Drawing.Size(380, 0);
+                role.SelectedIndexChanged += (s, e) => note.Text = TabletOption.All[role.SelectedIndex].Note;
                 var save = Ui.Button("Save", null, true);
                 save.Click += (s, e) =>
                 {
@@ -33,7 +36,7 @@ namespace FireTabletManager
                     form.DialogResult = DialogResult.OK;
                 };
                 var body = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, Padding = new Padding(16), WrapContents = false };
-                body.Controls.AddRange(new Control[] { Ui.Label("Name"), name, Ui.Label("Address"), ip, Ui.Label("Tablet Options"), role, save });
+                body.Controls.AddRange(new Control[] { Ui.Label("Name"), name, Ui.Label("Address"), ip, Ui.Label("Tablet Options"), role, note, save });
                 form.Controls.Add(body);
                 form.AcceptButton = save;
                 return form.ShowDialog(owner) == DialogResult.OK;
