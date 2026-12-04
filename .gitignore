@@ -5,3 +5,6 @@ tracker-config.js
 photos/
 photoframe-tablet-passwords.json
 *.zip
+native-app/build/
+native-app/dist/
+native-app/tools/

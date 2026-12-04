@@ -8,7 +8,8 @@ Start with [HANDOFF.md](HANDOFF.md) (2026-12-04): current state, open items and 
 | Folder | What it does | Imported from |
 |---|---|---|
 | `photo-frame/` | iCloud shared album slideshow, nightly sync, installer, Tablet Control, paused Cloudflare Worker | `krabbzdev/KrabbzDev-PhotoFrame` @ a0ebd75 |
-| `manager-app/` | Windows desktop app to control both tablets and watch the nightly sync | new here |
+| `native-app/` | Fire Tablet Manager, the Windows tray app (MSI under Releases) | new here |
+| `manager-app/` | Earlier Claude desktop-app version. Retire once `native-app/` is proven | new here |
 | `flight-tracker/` | Weather and live plane map kiosk. Leave it alone unless asked. | `krabbzdev/KrabbzDev-FireTabletProject1` @ d099218 |
 
 The code was copied without its earlier git history, which stays in the two original repos.
@@ -21,6 +22,9 @@ The code was copied without its earlier git history, which stays in the two orig
 | Plane tracker | Office Fire HD 10 (10.3.40.150), Fully Kiosk |
 
 ## How to start
+- **Manager app:** see [native-app/README.md](native-app/README.md).
+- **After formatting a PC:** see [REBUILD.md](REBUILD.md).
+- **Public version plans:** [ROADMAP-PUBLIC.md](ROADMAP-PUBLIC.md).
 - **Photo frame:** on the always-on PC, run `INSTALL.bat` from the installer zip (see HANDOFF.md section 3 for what goes in it). By hand: `node sync.js`.
 - **Plane tracker:** see [flight-tracker/README.md](flight-tracker/README.md).
 

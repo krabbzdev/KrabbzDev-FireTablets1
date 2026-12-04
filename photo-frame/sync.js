@@ -12,6 +12,16 @@ var http = require('http');
 var MAX_SIDE = 4096;          // biggest derivative to use
 var TABLET = process.env.TABLET_IP || '10.3.40.146', DEST = 'photoframe'; // DEST is the folder on the tablet (/sdcard/photoframe)
 var PW_FILE = process.env.FF_PW_FILE || path.join(os.homedir(), 'photoframe-tablet-passwords.json'); // saved by Tablet Control
+// Which tablets get the photos: TABLET_IP, else frames.json next to this script (written by Fire Tablet Manager), else the Living Room.
+function frames() {
+  if (process.env.TABLET_IP) { return [{ ip: process.env.TABLET_IP, id: 'living' }]; }
+  try {
+    var list = JSON.parse(fs.readFileSync(path.join(__dirname, 'frames.json'), 'utf8').replace(/^\uFEFF/, ''));
+    if (Array.isArray(list) && list.length) { return list; }
+  } catch (e) { /* no list: the Living Room */ }
+  return [{ ip: TABLET, id: 'living' }];
+}
+var PW_ID = 'living';
 var B62 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
 
 function tokenOf(s) { var m = /#([^#\s]+)\s*$/.exec(s.trim()); return m ? m[1] : s.trim(); }
@@ -115,8 +125,8 @@ function myIp() { // this PC's address on the tablet's network
 
 // Serve the zip, ask the tablet to download and unpack it (trying the folder in the forms Fully accepts), wait until it has the whole file.
 function push(zipBuf) {
-  var pw; try { pw = JSON.parse(fs.readFileSync(PW_FILE, 'utf8')).living; } catch (e) { /* none */ }
-  var q = pw ? 'password=' + encodeURIComponent(pw) + '&' : ''; // no saved password: the Living Room has none set
+  var pw; try { pw = JSON.parse(fs.readFileSync(PW_FILE, 'utf8'))[PW_ID]; } catch (e) { /* none */ }
+  var q = pw ? 'password=' + encodeURIComponent(pw) + '&' : ''; // no saved password: the tablet has none set
   var DIRS = [DEST, '/sdcard/' + DEST, '/storage/emulated/0/' + DEST], fetched = false, srv;
   var sent = new Promise(function (ok) { srv = http.createServer(function (req, res) {
     res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': zipBuf.length });
@@ -181,8 +191,16 @@ async function main() {
   files.push({ name: 'frame.html', data: fs.readFileSync(path.join(__dirname, 'worker', 'public', 'frame.html')) });
   console.log(names.length + ' photos downloaded (in memory only)');
   if (!push_) { return; }
-  var where = await push(zip(files));
-  console.log('Done. Photos are on the tablet in ' + where + '. It shows the new ones after its 4 AM reload (or reload the start page).');
+  var archive = zip(files), failed = 0;
+  var list = frames();
+  for (var f = 0; f < list.length; f++) {
+    TABLET = list[f].ip; PW_ID = list[f].id;
+    try {
+      var where = await push(archive);
+      console.log('Done. Photos are on ' + TABLET + ' in ' + where + '. It shows the new ones after its 4 AM reload (or reload the start page).');
+    } catch (e) { failed++; console.error(TABLET + ': ' + e.message); }
+  }
+  if (failed) { throw new Error(failed + ' of ' + list.length + ' photo tablet(s) did not get the photos.'); }
 }
 
 if (require.main === module) {

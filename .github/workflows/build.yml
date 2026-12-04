@@ -1,0 +1,68 @@
+# Builds the Fire Tablet Manager installer on Windows, tries it, and publishes it as a release in this private repo.
+name: Build Fire Tablet Manager
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "native-app/**"
+      - "photo-frame/sync.js"
+      - "photo-frame/worker/public/frame.html"
+      - ".github/workflows/build.yml"
+
+concurrency:
+  group: build
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-2022
+    env:
+      VERSION: 1.0.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and test
+        shell: powershell
+        run: .\native-app\build.ps1 -Version $env:VERSION
+
+      - name: Install, start, read the task, uninstall
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $msi = (Resolve-Path "native-app\dist\FireTabletManager-$env:VERSION.msi").Path
+          $p = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Install failed: $($p.ExitCode)" }
+          $dir = "$env:LOCALAPPDATA\Programs\FireTabletManager"
+          foreach ($f in 'FireTabletManager.exe', 'sync\sync.js', 'sync\frame.html') { if (-not (Test-Path "$dir\$f")) { throw "Missing $f" } }
+          if (-not (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').FireTabletManager) { throw 'Start with Windows not set' }
+
+          .\native-app\build\TaskTest.exe missing
+          if ($LASTEXITCODE -ne 0) { throw 'Task read failed (missing)' }
+          $action = New-ScheduledTaskAction -Execute 'cmd.exe'
+          Register-ScheduledTask -TaskName PhotoFrameSync -Action $action -Trigger (New-ScheduledTaskTrigger -Daily -At 3am) | Out-Null
+          .\native-app\build\TaskTest.exe present
+          if ($LASTEXITCODE -ne 0) { throw 'Task read failed (present)' }
+
+          $app = Start-Process "$dir\FireTabletManager.exe" -ArgumentList '--tray' -PassThru
+          Start-Sleep -Seconds 25
+          if ($app.HasExited) { throw "The app stopped on its own: $($app.ExitCode)" }
+          Stop-Process -Id $app.Id -Force
+
+          Unregister-ScheduledTask -TaskName PhotoFrameSync -Confirm:$false
+          $p = Start-Process msiexec.exe -ArgumentList "/x `"$msi`" /qn" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Uninstall failed: $($p.ExitCode)" }
+          if (Test-Path "$dir\FireTabletManager.exe") { throw 'Uninstall left the app behind' }
+          Write-Host 'Smoke test passed.'
+
+      - name: Publish the installer
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$env:VERSION" "native-app\dist\FireTabletManager-$env:VERSION.msi" --title "Fire Tablet Manager $env:VERSION" --notes "Download the .msi and run it."
+          if ($LASTEXITCODE -ne 0) { throw 'Release failed' }

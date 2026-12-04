@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Per-user install: no admin rights needed. Installs to %LOCALAPPDATA%\Programs\FireTabletManager and starts in the tray at sign-in. -->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi" xmlns:util="http://schemas.microsoft.com/wix/UtilExtension">
+  <Product Id="*" Name="Fire Tablet Manager" Language="1033" Version="$(var.Version)" Manufacturer="KrabbzDev"
+           UpgradeCode="{6E2B9C14-7A3D-4F58-9D0E-2C81B5A4F736}">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" InstallPrivileges="limited" />
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="UserProgramsDir" Name="Programs">
+          <Directory Id="INSTALLFOLDER" Name="FireTabletManager">
+            <Directory Id="SYNCFOLDER" Name="sync" />
+          </Directory>
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder" />
+    </Directory>
+
+    <DirectoryRef Id="INSTALLFOLDER">
+      <Component Id="App" Guid="{A1F4D7C2-3B96-4E0A-8C5D-9E72F1B6A408}">
+        <File Id="AppExe" Name="FireTabletManager.exe" Source="$(var.BuildDir)\FireTabletManager.exe" />
+        <RegistryValue Root="HKCU" Key="Software\KrabbzDev\FireTabletManager" Name="InstallFolder" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
+        <RegistryValue Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="FireTabletManager" Type="string" Value="&quot;[#AppExe]&quot; --tray" />
+        <RemoveFolder Id="RemoveInstallFolder" On="uninstall" />
+        <RemoveFolder Id="RemoveUserProgramsDir" Directory="UserProgramsDir" On="uninstall" />
+      </Component>
+    </DirectoryRef>
+
+    <DirectoryRef Id="SYNCFOLDER">
+      <Component Id="SyncFiles" Guid="{C83E5B19-D042-4A7F-B6E1-5F29A0D84C37}">
+        <File Id="SyncJs" Name="sync.js" Source="$(var.RepoDir)\photo-frame\sync.js" />
+        <File Id="FrameHtml" Name="frame.html" Source="$(var.RepoDir)\photo-frame\worker\public\frame.html" />
+        <RegistryValue Root="HKCU" Key="Software\KrabbzDev\FireTabletManager" Name="SyncFiles" Type="integer" Value="1" KeyPath="yes" />
+        <RemoveFolder Id="RemoveSyncFolder" On="uninstall" />
+      </Component>
+    </DirectoryRef>
+
+    <DirectoryRef Id="ProgramMenuFolder">
+      <Component Id="Shortcut" Guid="{F59A2E70-86C1-4D3B-A4F8-07B3C9E21D65}">
+        <Shortcut Id="StartMenuShortcut" Name="Fire Tablet Manager" Target="[#AppExe]" WorkingDirectory="INSTALLFOLDER" />
+        <RegistryValue Root="HKCU" Key="Software\KrabbzDev\FireTabletManager" Name="Shortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+
+    <Feature Id="Main" Title="Fire Tablet Manager" Level="1">
+      <ComponentRef Id="App" />
+      <ComponentRef Id="SyncFiles" />
+      <ComponentRef Id="Shortcut" />
+    </Feature>
+
+    <!-- Close a running copy so it can be replaced or removed. -->
+    <Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />
+    <util:CloseApplication Id="CloseApp" Target="FireTabletManager.exe" CloseMessage="yes" TerminateProcess="1" RebootPrompt="no" />
+
+    <Property Id="WixShellExecTarget" Value="[#AppExe]" />
+    <CustomAction Id="LaunchApp" BinaryKey="WixCA" DllEntry="WixShellExec" Impersonate="yes" Return="ignore" />
+    <InstallUISequence>
+      <Custom Action="LaunchApp" After="ExecuteAction">NOT Installed AND NOT REMOVE</Custom>
+    </InstallUISequence>
+  </Product>
+</Wix>

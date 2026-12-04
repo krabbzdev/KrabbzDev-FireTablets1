@@ -1,0 +1,150 @@
+// The photo sync on this PC: the PhotoFrameSync scheduled task, sync.js, the album link and Node.js.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Web.Script.Serialization;
+using System.Windows.Forms;
+
+namespace FireTabletManager
+{
+    public static class Sync
+    {
+        public const string TaskName = "PhotoFrameSync";
+        public const string Folder = @"C:\PhotoFrameSync"; // the same folder INSTALL.bat used, so an existing setup carries over
+
+        static string AlbumFile { get { return Path.Combine(Folder, "album.txt"); } }
+        static string ScriptFile { get { return Path.Combine(Folder, "sync.js"); } }
+        static string ManualFile { get { return Path.Combine(Store.DataDir, "last-sync.json"); } }
+        static string Bundled { get { return Path.Combine(Application.StartupPath, "sync"); } }
+
+        public static bool HasAlbum { get { return File.Exists(AlbumFile) && new FileInfo(AlbumFile).Length > 5; } }
+        public static bool Ready { get { return HasAlbum && File.Exists(ScriptFile); } }
+
+        public static string NodePath()
+        {
+            string standard = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"nodejs\node.exe");
+            if (File.Exists(standard)) return standard;
+            return (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';')
+                .Where(d => d.Trim().Length > 0 && d.IndexOfAny(Path.GetInvalidPathChars()) < 0)
+                .Select(d => Path.Combine(d.Trim(), "node.exe")).FirstOrDefault(File.Exists);
+        }
+
+        // Copies the sync script that shipped with this app and tells it which tablets are photo frames.
+        public static void WriteFiles(List<Tablet> tablets)
+        {
+            Directory.CreateDirectory(Path.Combine(Folder, @"worker\public"));
+            File.Copy(Path.Combine(Bundled, "sync.js"), ScriptFile, true);
+            File.Copy(Path.Combine(Bundled, "frame.html"), Path.Combine(Folder, @"worker\public\frame.html"), true);
+            var frames = tablets.Where(t => t.Role == "photos").Select(t => new { ip = t.Ip, id = t.Id }).ToList();
+            File.WriteAllText(Path.Combine(Folder, "frames.json"), new JavaScriptSerializer().Serialize(frames), new UTF8Encoding(false));
+        }
+
+        public static void SaveAlbum(string link)
+        {
+            Directory.CreateDirectory(Folder);
+            File.WriteAllText(AlbumFile, link.Trim() + "\r\n", new UTF8Encoding(false));
+        }
+
+        public static JobInfo ReadJob()
+        {
+            try
+            {
+                dynamic service = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service"));
+                service.Connect();
+                dynamic task = service.GetFolder("\\").GetTask(TaskName);
+                return new JobInfo { Exists = true, State = (int)task.State, Result = unchecked((int)task.LastTaskResult), Last = (DateTime)task.LastRunTime, Next = (DateTime)task.NextRunTime };
+            }
+            catch (FileNotFoundException) { return new JobInfo { Exists = false }; }
+            catch (Exception e)
+            {
+                if (unchecked((uint)e.HResult) == 0x80070002) return new JobInfo { Exists = false };
+                return new JobInfo { Readable = false };
+            }
+        }
+
+        public static ManualRun ReadManual()
+        {
+            try { return new JavaScriptSerializer().Deserialize<ManualRun>(File.ReadAllText(ManualFile)); }
+            catch (Exception) { return null; }
+        }
+
+        // Runs sync.js once. Calls back with each line, links hidden; returns the saved result.
+        public static ManualRun Run(Action<string> line)
+        {
+            var log = new StringBuilder();
+            Action<string> add = text =>
+            {
+                if (text == null) return;
+                string clean = Album.HideLinks(text);
+                lock (log) { log.AppendLine(clean); }
+                line(clean);
+            };
+            int code = -1;
+            try
+            {
+                string node = NodePath();
+                if (node == null) throw new Exception("Node.js is not installed on this PC. Use Install Node.js.");
+                var start = new ProcessStartInfo(node, "sync.js")
+                {
+                    WorkingDirectory = Folder, UseShellExecute = false, CreateNoWindow = true,
+                    RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true,
+                    StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
+                };
+                using (var p = new Process { StartInfo = start })
+                {
+                    p.OutputDataReceived += (s, e) => add(e.Data);
+                    p.ErrorDataReceived += (s, e) => add(e.Data);
+                    p.Start();
+                    p.StandardInput.Close();
+                    p.BeginOutputReadLine();
+                    p.BeginErrorReadLine();
+                    p.WaitForExit();
+                    code = p.ExitCode;
+                }
+            }
+            catch (Exception e) { add(e.Message); }
+            var run = new ManualRun { At = DateTime.Now, Code = code, Log = log.ToString() };
+            try { Directory.CreateDirectory(Store.DataDir); File.WriteAllText(ManualFile, new JavaScriptSerializer().Serialize(run)); }
+            catch (IOException) { }
+            return run;
+        }
+
+        static string Quote(string s) { return "'" + s.Replace("'", "''") + "'"; }
+
+        // Asks Windows for administrator rights once (needed for the firewall rule), for this same user's task.
+        static bool Elevated(string script)
+        {
+            script = "$ErrorActionPreference='Stop'\ntry {\n" + script + "\nexit 0 } catch { Write-Host $_; Start-Sleep 8; exit 1 }";
+            var start = new ProcessStartInfo("powershell.exe", "-NoProfile -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes(script)))
+            { UseShellExecute = true, Verb = "runas" };
+            try { using (var p = Process.Start(start)) { p.WaitForExit(); return p.ExitCode == 0; } }
+            catch (System.ComponentModel.Win32Exception) { return false; } // the person said No
+        }
+
+        public static bool SetUpNightly()
+        {
+            string node = NodePath();
+            if (node == null) throw new Exception("Node.js is not installed on this PC. Use Install Node.js first.");
+            string user = Environment.UserDomainName + "\\" + Environment.UserName;
+            return Elevated(
+                "Remove-NetFirewallRule -DisplayName " + Quote(TaskName) + " -ErrorAction SilentlyContinue\n" +
+                "New-NetFirewallRule -DisplayName " + Quote(TaskName) + " -Direction Inbound -Action Allow -Program " + Quote(node) + " -RemoteAddress LocalSubnet | Out-Null\n" +
+                "$a = New-ScheduledTaskAction -Execute " + Quote(node) + " -Argument 'sync.js' -WorkingDirectory " + Quote(Folder) + "\n" +
+                "$p = New-ScheduledTaskPrincipal -UserId " + Quote(user) + " -LogonType Interactive\n" +
+                "Register-ScheduledTask -TaskName " + Quote(TaskName) + " -Force -Action $a -Principal $p -Trigger (New-ScheduledTaskTrigger -Daily -At 3am) -Settings (New-ScheduledTaskSettingsSet -StartWhenAvailable) | Out-Null");
+        }
+
+        public static bool RemoveNightly()
+        {
+            return Elevated("Unregister-ScheduledTask -TaskName " + Quote(TaskName) + " -Confirm:$false");
+        }
+
+        public static void InstallNode()
+        {
+            Process.Start(new ProcessStartInfo("cmd.exe", "/k winget install -e --id OpenJS.NodeJS.LTS") { UseShellExecute = true });
+        }
+    }
+}

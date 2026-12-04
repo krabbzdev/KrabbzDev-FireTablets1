@@ -1,5 +1,15 @@
 # KrabbzDev-FlightFrame1 — handoff (2026-12-04)
 
+## 0. Update, 2026-12-04 (later the same day). Read this first; it overrides what follows where they differ
+- This repo, `krabbzdev/KrabbzDev-FireTablets1` (private), replaces `KrabbzDev-PhotoFrame` and `KrabbzDev-FireTabletProject1`. The old two are to be archived, not deleted (not yet done).
+- **New:** `native-app/`, a Windows tray app with MSI installer built by GitHub (owner chose "like BusyLightz"). See its README.
+- `manager-app/`: a Claude desktop-app artifact built first. It needs the owner's Claude account, so it is being replaced.
+- `sync.js` can now send to several photo tablets (`frames.json`, written by the app). Without that file it behaves as before.
+- `photo-frame/worker/test.mjs` uses a fake album link here. The old repo still holds the original one; the owner has not said whether it is real.
+- The two tracker pages differ: only `photo-frame/worker/public/tracker.html` has the 9 PM to 8 AM dark hours.
+- Not verified: the app on the owner's PC, against real tablets, and its nightly-job setup (needs an administrator prompt).
+- Next: [ROADMAP-PUBLIC.md](ROADMAP-PUBLIC.md). Reinstall guide: [REBUILD.md](REBUILD.md).
+
 Everything needed to continue this project on another system. No secrets are in this file. Where a secret lives is stated; the value is not.
 
 ## 1. What this is
