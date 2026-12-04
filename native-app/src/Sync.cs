@@ -15,7 +15,7 @@ namespace FireTabletManager
         public const string TaskName = "PhotoFrameSync";
         public const string Folder = @"C:\PhotoFrameSync"; // the same folder INSTALL.bat used, so an existing setup carries over
 
-        static string AlbumFile { get { return Path.Combine(Folder, "album.txt"); } }
+        public static string AlbumFile { get { return Path.Combine(Folder, "album.txt"); } }
         static string ScriptFile { get { return Path.Combine(Folder, "sync.js"); } }
         static string ManualFile { get { return Path.Combine(Store.DataDir, "last-sync.json"); } }
         static string Bundled { get { return Path.Combine(Application.StartupPath, "sync"); } }

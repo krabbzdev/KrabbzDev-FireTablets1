@@ -128,7 +128,7 @@ namespace FireTabletManager
             DarkFrom = 21; DarkUntil = 8; PhotoSeconds = 30; DarkAgainSeconds = 60; SyncHour = 3; SyncDays = ""; SyncEveryHours = 4;
         }
 
-        static string DefaultFile { get { return Path.Combine(Store.DataDir, "settings.json"); } }
+        public static string DefaultFile { get { return Path.Combine(Store.DataDir, "settings.json"); } }
 
         public AppSettings Clean()
         {
@@ -211,15 +211,12 @@ namespace FireTabletManager
     {
         public static string Home { get { return Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); } }
         public static string DataDir { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "FireTabletManager"); } }
-        static string TabletFile { get { return Path.Combine(DataDir, "tablets.json"); } }
-        static string PasswordFile { get { return Path.Combine(Home, "photoframe-tablet-passwords.json"); } }
+        public static string TabletFile { get { return Path.Combine(DataDir, "tablets.json"); } }
+        public static string PasswordFile { get { return Path.Combine(Home, "photoframe-tablet-passwords.json"); } }
 
         public static List<Tablet> Defaults()
         {
-            return new List<Tablet> {
-                new Tablet { Id = "living", Name = "Living Room", Ip = "10.3.40.146", Role = "photos" },
-                new Tablet { Id = "office", Name = "Office", Ip = "10.3.40.150", Role = "tracker" }
-            };
+            return new List<Tablet>(); // a new install starts empty; the setup wizard adds the first tablet
         }
 
         public static List<Tablet> LoadTablets()
@@ -433,6 +430,39 @@ namespace FireTabletManager
                 found.Add(new Place { Name = name, Detail = name, Lat = Convert.ToDouble(r["lat"], inv), Lon = Convert.ToDouble(r["lon"], inv), Tz = "" });
             }
             return found;
+        }
+    }
+
+    // The backup file itself: one JSON file holding the setup's files by name.
+    public static class BackupFile
+    {
+        const string App = "KrabbzDev-FireTabletMonitor";
+        static readonly string[] Known = { "tablets.json", "settings.json", "passwords.json", "album.txt" };
+
+        public static string Pack(Dictionary<string, string> files, DateTime made)
+        {
+            return new JavaScriptSerializer().Serialize(new Dictionary<string, object> { { "app", App }, { "backup", 1 }, { "made", made.ToString("yyyy-MM-dd HH:mm") }, { "files", files } });
+        }
+
+        // Only this app's backups, and only the files it knows. Throws with a plain message otherwise.
+        public static Dictionary<string, string> Unpack(string json)
+        {
+            Dictionary<string, object> d;
+            try { d = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(json); }
+            catch (Exception) { throw new Exception("That file is not a backup from this app."); }
+            object app, files;
+            if (d == null || !d.TryGetValue("app", out app) || !App.Equals(app) || !d.TryGetValue("files", out files) || !(files is Dictionary<string, object>))
+                throw new Exception("That file is not a backup from this app.");
+            var found = new Dictionary<string, string>();
+            foreach (var pair in (Dictionary<string, object>)files)
+                if (Array.IndexOf(Known, pair.Key) >= 0 && pair.Value is string) found[pair.Key] = (string)pair.Value;
+            if (found.Count == 0) throw new Exception("That backup is empty.");
+            return found;
+        }
+
+        public static string Describe(string name)
+        {
+            return name == "tablets.json" ? "tablets" : name == "settings.json" ? "settings" : name == "passwords.json" ? "tablet passwords" : "album link";
         }
     }
 

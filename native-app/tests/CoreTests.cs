@@ -26,7 +26,8 @@ static class CoreTests
 
         Check(Store.IsHomeAddress("10.3.40.146") && Store.IsHomeAddress("192.168.1.5") && Store.IsHomeAddress("172.20.0.1"), "home addresses");
         Check(!Store.IsHomeAddress("8.8.8.8") && !Store.IsHomeAddress("172.40.0.1") && !Store.IsHomeAddress("10.3.40.999") && !Store.IsHomeAddress("evil.example"), "other addresses refused");
-        Check(Store.NewId("Living Room", Store.Defaults()) == "living-room" && Store.NewId("Office", Store.Defaults()) == "office-2", "ids stay unique");
+        var two = new List<Tablet> { new Tablet { Id = "living" }, new Tablet { Id = "office" } };
+        Check(Store.NewId("Living Room", two) == "living-room" && Store.NewId("Office", two) == "office-2", "ids stay unique");
 
         Check(TabletOption.All[TabletOption.IndexOf("tracker")].Name == "Flight and Weather Tracker" && TabletOption.IndexOf("nonsense") == TabletOption.All.Length - 1, "tablet options");
         Check(Fully.Url("10.0.0.2", "loadStartUrl", "a\"b&c d", null) == "http://10.0.0.2:2323/loadStartUrl?type=json&password=a%22b%26c%20d", "password escaped");
@@ -51,6 +52,10 @@ static class CoreTests
         string script = where.TrackerScript();
         Check(script.Contains("\"place\":\"Tampax\"") && script.Contains("\"lat\":27.95,\"lon\":-82.46") && script.Contains("\"mapLat\":27.95,\"mapLon\":-82.46") && script.Contains("\"pi\":\"192.168.1.20:8080\""), "tracker place " + script);
         Check(where.RepeatScript().Contains("-RepetitionInterval (New-TimeSpan -Hours 4)") && where.LongestGapHours() == 4 && new AppSettings { SyncEveryHours = 5 }.Clean().SyncEveryHours == 0, "repeat schedule");
+        var packed = BackupFile.Pack(new Dictionary<string, string> { { "tablets.json", "[]" }, { "album.txt", "x" }, { "evil.exe", "no" } }, new DateTime(2026, 12, 4));
+        var unpacked = BackupFile.Unpack(packed);
+        bool refused = false; try { BackupFile.Unpack("{\"app\":\"other\",\"files\":{}}"); } catch (Exception) { refused = true; }
+        Check(unpacked.Count == 2 && unpacked["tablets.json"] == "[]" && !unpacked.ContainsKey("evil.exe") && refused && Store.Defaults().Count == 0, "backup file");
         int pct; string step;
         Check(Progress.Read("@progress 42 Downloading photo 90 of 228", out pct, out step) && pct == 42 && step == "Downloading photo 90 of 228" && !Progress.Read("Done.", out pct, out step), "progress line");
         var sched = new AppSettings(); Check(sched.SyncEveryHours == 4 && sched.LongestGapHours() == 4, "4 hours by default"); sched.SyncEveryHours = 0; sched.Clean();

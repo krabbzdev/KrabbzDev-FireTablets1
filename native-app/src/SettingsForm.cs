@@ -135,6 +135,7 @@ namespace FireTabletManager
 
         void General()
         {
+            var backupNote = Wrap("");
             var looks = new[] { "windows", "light", "dark" };
             var look = Choice(new[] { "Follow Windows", "Light", "Dark" }, Array.IndexOf(looks, settings.Appearance), i =>
             {
@@ -160,7 +161,30 @@ namespace FireTabletManager
                 Switch("Show a notification when the photo sync fails", settings.NotifyOnFail, on => settings.NotifyOnFail = on),
                 Switch("Install updates automatically", settings.AutoUpdate, on => settings.AutoUpdate = on),
                 Ui.Row(Ui.Label("How often"), often, Ui.Button("Update now", () => { if (!embedded) Close(); UpdateNow(); }, true)),
-                Ui.Label("Update key (optional)", false, 9f, true), keyState, Ui.Row(key, saveKey, removeKey));
+                Ui.Label("Update key (optional)", false, 9f, true), keyState, Ui.Row(key, saveKey, removeKey),
+                Ui.Label("Backup", false, 9f, true),
+                Wrap("Your tablets, settings, tablet passwords and album link, in one file. A backup is also saved here automatically once a month. Keep backup files private: they hold your passwords."),
+                Ui.Row(Ui.Button("Back up now", () =>
+                    {
+                        using (var pick = new SaveFileDialog { Filter = "Backup (*.json)|*.json", FileName = "FireTabletMonitor-backup-" + DateTime.Now.ToString("yyyy-MM-dd") + ".json" })
+                        {
+                            if (pick.ShowDialog(this) != DialogResult.OK) return;
+                            try { Backup.SaveTo(pick.FileName); backupNote.Text = "Saved to " + pick.FileName; } catch (Exception e) { backupNote.Text = "Could not save: " + e.Message; }
+                        }
+                    }),
+                    Ui.Button("Restore", () =>
+                    {
+                        try { System.IO.Directory.CreateDirectory(Backup.Folder); } catch (Exception) { }
+                        using (var pick = new OpenFileDialog { Filter = "Backup (*.json)|*.json", InitialDirectory = Backup.Folder, Title = "Choose a backup (the monthly ones are in this folder)" })
+                        {
+                            if (pick.ShowDialog(this) != DialogResult.OK) return;
+                            if (!Ui.Confirm(this, "Replace the tablets, settings, passwords and album link on this PC with the ones in this backup? The app restarts afterwards.")) return;
+                            try { string what = Backup.RestoreFrom(pick.FileName); MessageBox.Show(this, "Restored: " + what + ". The app will restart."); RestartWanted = true; if (Restart != null) Restart(); else Close(); }
+                            catch (Exception e) { backupNote.Text = e.Message; }
+                        }
+                    }),
+                    Ui.Button("Open backups folder", () => { try { System.IO.Directory.CreateDirectory(Backup.Folder); Open(Backup.Folder); } catch (Exception e) { backupNote.Text = e.Message; } })),
+                backupNote);
         }
 
         static string KeyState()

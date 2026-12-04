@@ -165,6 +165,7 @@ namespace FireTabletManager
                 if (job.Exists) { try { Sync.WriteFiles(tablets); } catch (Exception) { /* tried again at the next Sync now */ } }
                 await CheckSync();
                 RefreshTablets();
+                try { await Task.Run(() => Backup.AutoIfDue()); } catch (Exception) { /* tried again next start */ }
                 if (settings.AutoUpdate && startHidden == false && !Visible) CheckForUpdate(false);
             }));
         }
@@ -349,6 +350,8 @@ namespace FireTabletManager
                 var bezel = new Bezel { Size = new Size(308, 202), Margin = new Padding(10, 0, 0, 8) };
                 card.Shot.Location = new Point(12, 12);
                 bezel.Controls.Add(card.Shot);
+                card.Shot.Cursor = Cursors.Hand;
+                card.Shot.Click += (s, e) => { if (card.Shot.Image != null) Dialogs.BigPicture(this, card.Shot.Image, card.Tablet.Name); };
                 var left = Column();
                 left.MinimumSize = new Size(352, 0);
                 left.Controls.AddRange(new Control[] { Ui.Row(badge, titles), card.Stats, card.Detail });
@@ -388,7 +391,7 @@ namespace FireTabletManager
             var syncRow = new List<Control> { Ui.Button("Sync now", "sync", SyncNow) };
             if (firstFrame != null) syncRow.Add(Ui.Button("Open " + firstFrame.Name, () => ShowTab(firstFrame.Id)));
             overviewPage = Column();
-            if (tablets.Count == 0) overviewPage.Controls.Add(Ui.Stack(Ui.Label("No tablets yet", false, 12f, true), Ui.Label("Use Add tablet or Scan network on the left.", true)));
+            if (tablets.Count == 0) overviewPage.Controls.Add(Ui.Stack(Ui.Label("No tablets yet", false, 12f, true), Ui.Label("Add your first tablet to get started.", true), Ui.Button("Set up a tablet", "plus", () => { if (Dialogs.Setup(this, tablets, true)) TabletsChanged(); }, true)));
             overviewPage.Controls.Add(tiles);
             if (firstFrame != null) overviewPage.Controls.Add(Ui.Stack(Ui.Label("PHOTO SYNC", true, 8f, true), syncOverview, syncBarMini, syncStepMini, Ui.Row(syncRow.ToArray())));
             else { overviewPage.Controls.Add(syncCard); overviewPage.Controls.Add(frameOptions); } // no photo frame tab to hold them
@@ -581,12 +584,16 @@ namespace FireTabletManager
             card.TrayItem.Image = dot;
         }
 
-        void AddTablet()
+        void AddTablet() { if (Dialogs.Setup(this, tablets, false)) TabletsChanged(); }
+
+        // A new install has no tablets: offer the setup wizard the first time the window shows.
+        bool wizardOffered;
+        protected override void OnShown(EventArgs e)
         {
-            var t = new Tablet { Role = "other" };
-            if (!Dialogs.EditTablet(this, t, tablets)) return;
-            tablets.Add(t);
-            TabletsChanged();
+            base.OnShown(e);
+            if (wizardOffered || tablets.Count > 0) return;
+            wizardOffered = true;
+            BeginInvoke(new Action(() => { if (Dialogs.Setup(this, tablets, true)) TabletsChanged(); }));
         }
 
         void TabletsChanged()

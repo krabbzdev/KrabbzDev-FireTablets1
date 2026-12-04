@@ -71,7 +71,7 @@ The installer is not code-signed, so Windows may show a warning the first time.
 ## First setup
 
 1. **On each tablet,** open Fully Kiosk settings > **Remote Administration**, turn it on and set a password.
-2. **In the app,** choose **Scan network** or **Add tablet**, then pick its Tablet Option.
+2. **In the app,** the setup wizard opens the first time: it finds the tablet on your network, asks for a name and its Tablet Option, and logs in. **Add tablet** runs it again for the next one.
 3. Use **Rename** on a tablet's page if you want a different name. Press **Log in** and type that Remote Admin password. It is kept on your PC only.
 4. **Photo frame:** on its page press **iCloud album link** and paste the album's public link, then **More > Set up nightly sync**, then **Sync now**.
 5. **Flight tracker:** on its page fill in **Location** (search for your town for the weather, and your address for the map centre), pick where the plane data comes from, then press **Update this tablet**.
@@ -118,6 +118,8 @@ For the Fire HD 10 (2019), this [3D-printable wall mount](https://makerworld.com
 | `%APPDATA%\FireTabletManager\` | Your tablet list and settings |
 | `%USERPROFILE%\photoframe-tablet-passwords.json` | The tablets' Remote Admin passwords |
 | `C:\PhotoFrameSync\` | The sync script and your album link |
+
+**Backup and restore:** Settings > General has **Back up now** and **Restore**. A backup is one file with your tablets, settings, tablet passwords and album link. The app also saves one automatically each month in `%APPDATA%\FireTabletManager\backups\` and keeps the newest 12. Keep backup files private.
 
 None of these are in this repo. No photos are stored on the PC: the sync passes them straight to the tablet.
 
