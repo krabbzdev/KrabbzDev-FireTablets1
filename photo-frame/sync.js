@@ -22,6 +22,45 @@ function frames() {
   return [{ ip: TABLET, id: 'living' }];
 }
 var PW_ID = 'living';
+// Dark hours and seconds per photo, from frame-settings.json next to this script (written by Fire Tablet Manager). Missing or odd = the page's defaults.
+function frameSettings(dir) {
+  var out = {};
+  try {
+    var s = JSON.parse(fs.readFileSync(path.join(dir || __dirname, 'frame-settings.json'), 'utf8').replace(/^\uFEFF/, ''));
+    var ok = function (v, lo, hi) { return typeof v === 'number' && v % 1 === 0 && v >= lo && v <= hi; };
+    if (ok(s.offStart, 0, 23) && ok(s.offEnd, 0, 23)) { out.offStart = s.offStart; out.offEnd = s.offEnd; }
+    if (ok(s.seconds, 5, 3600)) { out.seconds = s.seconds; }
+  } catch (e) { /* no file: defaults */ }
+  return out;
+}
+
+// Download each photo; the ones that fail (Apple sometimes answers 401) get fresh links and another go, up to 3 rounds.
+// want = [{ guid, checksum }]; returns { got: { guid: Buffer }, failed: [{ guid, why }] }.
+async function download(host, token, want, delayMs) {
+  var got = {}, left = want, why = {};
+  for (var round = 1; round <= 3 && left.length; round++) {
+    if (round > 1) {
+      console.log('Trying ' + left.length + ' photo(s) again with fresh links (round ' + round + ' of 3)');
+      await new Promise(function (r) { setTimeout(r, (delayMs === undefined ? 5000 : delayMs) * (round - 1)); });
+    }
+    var urls;
+    try { urls = await post(host, token, 'webasseturls', { photoGuids: left.map(function (w) { return w.guid; }) }); }
+    catch (e) { if (round === 1) { throw e; } continue; }
+    var items = urls.data.items || {}, locs = urls.data.locations || {}, again = [];
+    for (var i = 0; i < left.length; i++) {
+      var it = items[left[i].checksum];
+      if (!it) { why[left[i].guid] = 'no link from Apple'; again.push(left[i]); continue; }
+      try {
+        var loc = locs[it.url_location];
+        var r = await fetch(loc.scheme + '://' + loc.hosts[0] + it.url_path);
+        if (!r.ok) { throw new Error('HTTP ' + r.status); }
+        got[left[i].guid] = Buffer.from(await r.arrayBuffer());
+      } catch (e) { why[left[i].guid] = e.message; again.push(left[i]); }
+    }
+    left = again;
+  }
+  return { got: got, failed: left.map(function (w) { return { guid: w.guid, why: why[w.guid] }; }) };
+}
 var B62 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
 
 function tokenOf(s) { var m = /#([^#\s]+)\s*$/.exec(s.trim()); return m ? m[1] : s.trim(); }
@@ -173,21 +212,19 @@ async function main() {
   photos.forEach(function (p) { var c = pick(p); if (c) { wanted[p.photoGuid] = c; guids.push(p.photoGuid); meta[p.photoGuid] = { d: p.dateCreated || '', c: p.caption || '' }; } });
   if (!guids.length) { console.error('No photos found in that album.'); process.exit(1); }
 
-  var urls = await post(host, token, 'webasseturls', { photoGuids: guids });
-  var items = urls.data.items || {}, locs = urls.data.locations || {};
+  var result = await download(host, token, guids.map(function (g) { return { guid: g, checksum: wanted[g] }; }));
   var files = [], names = []; // everything stays in memory: nothing is written to this PC
   for (var i = 0; i < guids.length; i++) {
-    var it = items[wanted[guids[i]]];
-    if (!it) { continue; }
-    var loc = locs[it.url_location], name = guids[i].replace(/[^A-Za-z0-9-]/g, '') + '.jpg';
-    var r = await fetch(loc.scheme + '://' + loc.hosts[0] + it.url_path);
-    if (!r.ok) { console.error('skip ' + name + ': HTTP ' + r.status); continue; }
-    var data = Buffer.from(await r.arrayBuffer()), gps = parseGps(data), m = meta[guids[i]];
+    var data = result.got[guids[i]];
+    if (!data) { continue; }
+    var name = guids[i].replace(/[^A-Za-z0-9-]/g, '') + '.jpg', gps = parseGps(data), m = meta[guids[i]];
     files.push({ name: name, data: data }); names.push({ u: name, d: m.d, c: m.c, p: gps ? await placeName(gps) : '' }); // u = file, d = date taken, c = caption, p = place
   }
+  result.failed.forEach(function (x) { console.error('skip ' + x.guid.replace(/[^A-Za-z0-9-]/g, '') + '.jpg: ' + x.why); });
+  if (result.failed.length) { console.error(result.failed.length + ' of ' + guids.length + ' photo(s) still failed after 3 tries.'); }
   if (!names.length) { console.error('No photos could be downloaded; leaving the tablet as it is.'); process.exit(1); }
   try { fs.writeFileSync(PLACES_FILE, JSON.stringify(places)); } catch (e) { /* cache only */ }
-  files.push({ name: 'photos.js', data: Buffer.from('window.PHOTOS = ' + JSON.stringify(names) + ';\n') });
+  files.push({ name: 'photos.js', data: Buffer.from('window.PHOTOS = ' + JSON.stringify(names) + ';\nwindow.SETTINGS = ' + JSON.stringify(frameSettings()) + ';\n') });
   files.push({ name: 'frame.html', data: fs.readFileSync(path.join(__dirname, 'worker', 'public', 'frame.html')) });
   console.log(names.length + ' photos downloaded (in memory only)');
   if (!push_) { return; }
@@ -210,4 +247,4 @@ if (require.main === module) {
     process.exit(1);
   });
 }
-module.exports = { hostOf: hostOf, tokenOf: tokenOf, pick: pick, zip: zip, push: push, parseGps: parseGps };
+module.exports = { hostOf: hostOf, tokenOf: tokenOf, pick: pick, zip: zip, push: push, parseGps: parseGps, download: download, frameSettings: frameSettings };

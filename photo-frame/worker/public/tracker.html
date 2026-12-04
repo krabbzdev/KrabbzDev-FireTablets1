@@ -260,6 +260,14 @@
   // ---- clock ----
   var manual = null, lastOff = null;   // 'off' / 'on' from the admin page's buttons; cleared when the schedule next changes
   var nightOn = null, hwDim = false, OFF_S = 21, OFF_E = 8, screenIsOff = false;   // screen-off hours: Fully PLUS only
+  // A touch during the screen-off hours stops Fully's screensaver. Go dark again 10 seconds after the last touch.
+  var darkTimer = null, bound = false, ticks = 0;
+  window.ffDarkAgain = function () {
+    clearTimeout(darkTimer);
+    darkTimer = setTimeout(function () { if (screenIsOff) { try { fully.startScreensaver(); } catch (e) { /* no Fully PLUS */ } } }, 10000);
+  };
+  document.addEventListener('touchstart', function () { if (screenIsOff) { window.ffDarkAgain(); } }, false);
+
   function tick() {
     var n = new Date(), h = n.getHours(), ap = h >= 12 ? 'PM' : 'AM';
     var h12 = h % 12; if (h12 === 0) h12 = 12;
@@ -272,7 +280,11 @@
     if (off !== lastOff) { manual = null; lastOff = off; }
     if (manual) { off = manual === 'off'; }
     try {
-      if (typeof fully !== 'undefined' && fully.startScreensaver) {   // Fully's screensaver (black, brightness 0): no Fire lock screen to swipe away in the morning
+      if (typeof fully !== 'undefined' && fully.startScreensaver) {
+        if (!bound && fully.bind) { fully.bind('onScreensaverStop', 'window.ffDarkAgain();'); bound = true; }
+        // every 10 s: still dark? Where Fully cannot say, just ask for the screensaver again.
+        if (++ticks % 10 === 0 && off && screenIsOff && (!fully.isInScreensaver || !fully.isInScreensaver())) { fully.startScreensaver(); }
+        // Fully's screensaver (black, brightness 0): no Fire lock screen to swipe away in the morning
         if (off && !screenIsOff) { fully.startScreensaver(); screenIsOff = true; } else if (!off && screenIsOff) { fully.stopScreensaver(); screenIsOff = false; nightOn = null; }
       }
     } catch (e) { /* no Fully PLUS: screen stays on */ }

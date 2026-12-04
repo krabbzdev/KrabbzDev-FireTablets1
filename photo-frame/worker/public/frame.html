@@ -155,13 +155,24 @@ else if (!window.FEED) { window.FEED = location.origin + '/photos.json' + locati
   var manual = null, lastOff = null; // 'off' / 'on' from the admin page's buttons; cleared when the schedule next changes
   var lastPct = null; // brightness last sent to Fully; setting it again would wake the screensaver
   var OFF_START = null, OFF_END = null, screenIsOff = false; // screen-off hours (Fully PLUS only); both must be set
+  // A touch during the dark hours stops Fully's screensaver. Go dark again 10 seconds after the last touch.
+  // Three ways in, because not every Fully version has all of them: Fully's own event, a page touch, and the 10 s check below.
+  var darkTimer = null, bound = false;
+  window.ffDarkAgain = function () {
+    clearTimeout(darkTimer);
+    darkTimer = setTimeout(function () { if (screenIsOff && window.fully) { window.fully.startScreensaver(); } }, 10000);
+  };
+  document.addEventListener('touchstart', function () { if (screenIsOff) { window.ffDarkAgain(); } }, false);
+
   function applyDim() {
     var h = new Date().getHours(), f = window.fully;
+    if (!bound && f && typeof f.bind === 'function') { try { f.bind('onScreensaverStop', 'window.ffDarkAgain();'); bound = true; } catch (e) { /* the other two ways still work */ } }
     var off = OFF_START != null && OFF_END != null && OFF_START !== OFF_END && (OFF_START > OFF_END ? (h >= OFF_START || h < OFF_END) : (h >= OFF_START && h < OFF_END));
     if (off !== lastOff) { manual = null; lastOff = off; }
     if (manual) { off = manual === 'off'; }
     if (f && typeof f.startScreensaver === 'function') { // Fully's screensaver (set it to a black wallpaper at brightness 0): no Fire lock screen to swipe away in the morning
-      if (off && screenIsOff && typeof f.isInScreensaver === 'function' && !f.isInScreensaver()) { f.startScreensaver(); } // a touch woke it: go dark again (checked every 10 s)
+      // Still dark? Where Fully cannot say, just ask for the screensaver again.
+      if (off && screenIsOff && (typeof f.isInScreensaver !== 'function' || !f.isInScreensaver())) { f.startScreensaver(); }
       if (off && !screenIsOff) { f.startScreensaver(); screenIsOff = true; } else if (!off && screenIsOff) { f.stopScreensaver(); screenIsOff = false; lastPct = null; }
     }
     var night = DIM_START > DIM_END ? (h >= DIM_START || h < DIM_END) : (h >= DIM_START && h < DIM_END);
@@ -211,7 +222,12 @@ else if (!window.FEED) { window.FEED = location.origin + '/photos.json' + locati
   if (window.FEED) { loadFeed(); } else { debug('f', 'FEED not set: using local photos only'); shuffle(); next(); }
   // Apple's photo links expire (within about an hour), so fetch a fresh list every 20 minutes.
   if (window.FEED) { setInterval(function () { loadFeed(true); }, 20 * 60 * 1000); }
-  if (!tick) { applySettings(location.protocol === 'file:' ? { offStart: 21, offEnd: 8 } : {}); } // copy on the tablet: dark 9 PM to 8 AM // no feed (or feed not answered yet): defaults
+  // Copy on the tablet: dark 9 PM to 8 AM, unless photos.js brought settings chosen in Fire Tablet Manager.
+  function localSettings() {
+    var s = window.SETTINGS || {};
+    return { offStart: s.offStart != null ? s.offStart : 21, offEnd: s.offEnd != null ? s.offEnd : 8, seconds: s.seconds };
+  }
+  if (!tick) { applySettings(location.protocol === 'file:' ? localSettings() : {}); } // no feed (or feed not answered yet): defaults
   applyDim(); setInterval(applyDim, 10000);
   function tickCount() { // seconds until the next photo
     var left = Math.max(0, Math.ceil((nextAt - new Date().getTime()) / 1000));
