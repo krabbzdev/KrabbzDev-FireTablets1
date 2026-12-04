@@ -500,13 +500,34 @@ namespace FireTabletManager
             var sameAsTown = Ui.Button("Use the weather town", () => { settings.MapLabel = ""; settings.MapLat = settings.MapLon = null; savedWhere(); });
             var pi = Ui.Box(180); pi.Text = settings.PiAddress ?? "";
             var savePi = Ui.Button("Save", () => { settings.PiAddress = pi.Text.Trim(); savedWhere(); pi.Text = settings.PiAddress; });
+            Button findPi = null;
+            findPi = Ui.Button("Search my network", "search", async () =>
+            {
+                string network = Scanner.LocalNetworks().FirstOrDefault();
+                if (network == null) { whereNote.Text = "This PC is not on a home network I can search."; return; }
+                findPi.Enabled = false; whereNote.Text = "Searching " + network + ".1 to .254 for an ADS-B receiver. This takes a few seconds...";
+                try
+                {
+                    var receivers = await Task.Run(() => Scanner.FindReceivers(network));
+                    if (receivers.Count == 0) whereNote.Text = "No receiver found. Check the Raspberry Pi is on, or type its address.";
+                    else
+                    {
+                        pi.Text = receivers[0];
+                        settings.PiAddress = receivers[0];
+                        savedWhere();
+                        whereNote.Text = "Found " + receivers[0] + (receivers.Count > 1 ? " (also: " + string.Join(", ", receivers.Skip(1).ToArray()) + ")" : "") + " and saved it. Press Update this tablet to use it.";
+                    }
+                }
+                catch (Exception e) { whereNote.Text = "The search did not work: " + e.Message; }
+                findPi.Enabled = true;
+            });
             var mapHint = Ui.Label("The map is centred on this address, and 'overhead' is measured from it. The address you search is sent to OpenStreetMap to look it up, then kept on this PC and the tablet.", true);
             mapHint.MaximumSize = new Size(660, 0);
             var whereCard = Ui.Stack(Ui.Label("LOCATION", true, 8f, true),
                 Ui.Label("Weather for", true), Ui.Row(weatherIs, findTown),
                 Ui.Label("Map centred on", true), Ui.Row(mapIs, findAddress, sameAsTown),
                 mapHint,
-                Ui.Row(Ui.Label("Raspberry Pi receiver address"), pi, savePi, Ui.Label("like 192.168.1.20:8080", true)),
+                Ui.Row(Ui.Label("Raspberry Pi receiver address"), pi, savePi, findPi, Ui.Label("like 192.168.1.20:8080", true)),
                 whereNote);
             // What the tracker screen shows.
             var showNote = Ui.Label("", true);

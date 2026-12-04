@@ -149,7 +149,7 @@ namespace FireTabletManager
             TrackerHide = string.Join(",", hidden.ToArray());
             if (MapLabel.Length > 120) MapLabel = MapLabel.Substring(0, 120);
             if (!Regex.IsMatch(TrackerTz ?? "", @"^[A-Za-z_/+-]{1,40}$")) TrackerTz = "";
-            if (!Regex.IsMatch(PiAddress ?? "", @"^[A-Za-z0-9.-]{1,60}(:\d{1,5})?$")) PiAddress = "";
+            if (!Regex.IsMatch(PiAddress ?? "", @"^[A-Za-z0-9.-]{1,60}(:\d{1,5})?(/[A-Za-z0-9_-]{1,20})?$")) PiAddress = "";
             if (WeatherLat == null || WeatherLon == null || Math.Abs(WeatherLat.Value) > 90 || Math.Abs(WeatherLon.Value) > 180) WeatherLat = WeatherLon = null;
             if (MapLat == null || MapLon == null || Math.Abs(MapLat.Value) > 90 || Math.Abs(MapLon.Value) > 180) MapLat = MapLon = null;
             if (SyncHour < 0 || SyncHour > 23) SyncHour = 3;
@@ -591,6 +591,34 @@ namespace FireTabletManager
                         if (!found.Contains(net)) found.Add(net);
                     }
                 }
+            }
+            return found;
+        }
+
+        // ADS-B receivers on the network: anything that serves aircraft.json the way readsb, dump1090 and tar1090 do.
+        // Returns addresses the tracker page can use, like "192.168.1.20:8080" or "192.168.1.20/tar1090".
+        public static List<string> FindReceivers(string network)
+        {
+            var found = new List<string>();
+            var tries = new List<string>();
+            foreach (var ip in Scan(network, 8080)) tries.Add(ip + ":8080");
+            foreach (var ip in Scan(network, 80)) { tries.Add(ip + "/tar1090"); tries.Add(ip); }
+            foreach (var address in tries)
+            {
+                if (found.Any(f => f.Split(':')[0].Split('/')[0] == address.Split(':')[0].Split('/')[0])) continue; // one per device
+                try
+                {
+                    var request = (HttpWebRequest)WebRequest.Create("http://" + address + "/data/aircraft.json");
+                    request.Timeout = 2500; request.ReadWriteTimeout = 2500; request.Proxy = null;
+                    using (var response = request.GetResponse())
+                    using (var reader = new StreamReader(response.GetResponseStream()))
+                    {
+                        var start = new char[400];
+                        int n = reader.Read(start, 0, start.Length);
+                        if (new string(start, 0, n).Contains("\"aircraft\"")) found.Add(address);
+                    }
+                }
+                catch (Exception) { /* not a receiver */ }
             }
             return found;
         }

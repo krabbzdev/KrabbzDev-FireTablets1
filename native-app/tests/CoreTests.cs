@@ -58,6 +58,7 @@ static class CoreTests
         Check(unpacked.Count == 2 && unpacked["tablets.json"] == "[]" && !unpacked.ContainsKey("evil.exe") && refused && Store.Defaults().Count == 0, "backup file");
         string near = Airports.Near(new[] { "# note", "TPA|Tampa Intl|27.9755|-82.5332|L", "CLW|Clearwater Air Park|27.9767|-82.7587|S", "JFK|Kennedy|40.6413|-73.7781|L", "X\"Y|bad|27.9|-82.5|L" }, 27.9506, -82.4572);
         Check(near == "[{\"c\":\"TPA\",\"lat\":27.9755,\"lon\":-82.5332,\"s\":\"L\"},{\"c\":\"CLW\",\"lat\":27.9767,\"lon\":-82.7587,\"s\":\"S\"}]" && new AppSettings().TrackerScript(near).Contains("\"airports\":[{"), "airports nearby " + near);
+        Check(new AppSettings { PiAddress = "192.168.1.20/tar1090" }.Clean().PiAddress == "192.168.1.20/tar1090" && new AppSettings { PiAddress = "192.168.1.20:8080" }.Clean().PiAddress.Length > 0 && new AppSettings { PiAddress = "a/b/c\"" }.Clean().PiAddress == "", "receiver address");
         int pct; string step;
         Check(Progress.Read("@progress 42 Downloading photo 90 of 228", out pct, out step) && pct == 42 && step == "Downloading photo 90 of 228" && !Progress.Read("Done.", out pct, out step), "progress line");
         var sched = new AppSettings(); Check(sched.SyncEveryHours == 4 && sched.LongestGapHours() == 4, "4 hours by default"); sched.SyncEveryHours = 0; sched.Clean();
