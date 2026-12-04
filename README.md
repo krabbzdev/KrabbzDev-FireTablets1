@@ -35,7 +35,7 @@ A photo frame's page holds its controls, the photo sync, the sync schedule and t
 
 ![A photo frame's page with the sync progress bar](docs/images/photo-frame.png)
 
-A tracker's page picks where the plane data comes from and updates the tablet. Every tablet page has a live preview of the tablet's screen.
+A tracker's page sets the location, where the plane data comes from, and what the screen shows (weather panel, forecast, plane cards and what is on them). Every tablet page has a live preview of the tablet's screen.
 
 ![A flight tracker's page](docs/images/tracker.png)
 

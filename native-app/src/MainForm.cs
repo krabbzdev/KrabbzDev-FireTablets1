@@ -505,8 +505,31 @@ namespace FireTabletManager
                 mapHint,
                 Ui.Row(Ui.Label("Raspberry Pi receiver address"), pi, savePi, Ui.Label("like 192.168.1.20:8080", true)),
                 whereNote);
+            // What the tracker screen shows.
+            var showNote = Ui.Label("", true);
+            var parts = new[] { "weather", "Weather panel (left side)", "forecast", "5-day forecast (bottom row)", "overhead", "Big flight card when a plane is overhead",
+                "rings", "Distance rings on the map", "cards", "Plane cards on the map", "airline", "On plane cards: airline or owner", "type", "On plane cards: aircraft type",
+                "route", "On plane cards: route (from \u2192 to)", "altspeed", "On plane cards: altitude and speed" };
+            var switches = new List<Control> { Ui.Label("WHAT TO SHOW", true, 8f, true) };
+            for (int i = 0; i < parts.Length; i += 2)
+            {
+                string key = parts[i];
+                var sw = new Toggle { Text = parts[i + 1], AutoSize = true, Checked = !settings.Hides(key), Margin = new Padding(key == "airline" || key == "type" || key == "route" || key == "altspeed" ? 22 : 0, 0, 0, 6) };
+                sw.CheckedChanged += (s, e) =>
+                {
+                    var hidden = (settings.TrackerHide ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Where(k => k != key).ToList();
+                    if (!sw.Checked) hidden.Add(key);
+                    settings.TrackerHide = string.Join(",", hidden.ToArray());
+                    settings.Clean();
+                    try { settings.Save(); showNote.Text = "Saved. Press Update this tablet to use it."; } catch (Exception ex) { showNote.Text = "Could not save: " + ex.Message; }
+                };
+                switches.Add(sw);
+            }
+            switches.Add(Ui.Label("The flight number always shows on a plane card.", true));
+            switches.Add(showNote);
             var both = Column();
             both.Controls.Add(whereCard);
+            both.Controls.Add(Ui.Stack(switches.ToArray()));
             both.Controls.Add(Ui.Stack(Ui.Label("TRACKER PAGE", true, 8f, true), Ui.Row(Ui.Label("Plane data from"), feeds), note,
                 Ui.Row(send, Ui.Button("Screen hours", "moon", () => OpenSettings(SettingsForm.ScreensPage)),
                     Ui.Button("Get an online ADS-B key", () => SettingsForm.Open("https://flyitalyadsb.com/data/api/")),

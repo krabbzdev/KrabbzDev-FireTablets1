@@ -44,6 +44,7 @@ static class CoreTests
         Check(Album.IsValid("https://www.icloud.com/sharedalbum/#D2FAKEfake-FAKE_fake0123456789"), "long album link");
         var feed = new AppSettings { AdsbSource = "adsbfi" };
         Check(feed.TrackerScript().Contains("\"adsb\":\"adsbfi\"") && !new AppSettings { AdsbSource = "x\";alert(1)" }.TrackerScript().Contains("adsb"), "tracker plane source");
+        Check(new AppSettings { TrackerHide = "route,bad\"x,forecast" }.TrackerScript().Contains("\"show\":{\"forecast\":false,\"route\":false}") && !new AppSettings().TrackerScript().Contains("show"), "tracker parts");
         var streets = Places.ReadAddresses("[{\"display_name\":\"100, Main Street, Clearwater, Florida\",\"lat\":\"27.9659\",\"lon\":\"-82.8001\"}]");
         Check(streets.Count == 1 && streets[0].Lat == 27.9659 && Places.ReadCities("{\"results\":[{\"name\":\"Tampa\",\"latitude\":27.9,\"longitude\":-82.4,\"country_code\":\"US\"}]}")[0].Detail == "Tampa (US)", "address and city search");
         var where = new AppSettings { TrackerPlace = "Tampa\"};x<", WeatherLat = 27.95, WeatherLon = -82.46, MapLat = 95, MapLon = 0, PiAddress = "192.168.1.20:8080", TrackerTz = "America/New_York", SyncEveryHours = 4 };

@@ -65,6 +65,9 @@ namespace FireTabletManager
         public double? WeatherLon { get; set; }
         public double? MapLat { get; set; }
         public double? MapLon { get; set; }
+        public string TrackerHide { get; set; }     // parts of the tracker screen switched off, such as "route,forecast"
+        public static readonly string[] TrackerParts = { "weather", "forecast", "cards", "airline", "type", "route", "altspeed", "rings", "overhead" };
+        public bool Hides(string part) { return Array.IndexOf((TrackerHide ?? "").Split(','), part) >= 0; }
         public string MapLabel { get; set; }        // the address the map is centred on, as found
         public string PiAddress { get; set; }       // the ADS-B receiver, such as 192.168.1.20:8080
 
@@ -141,6 +144,9 @@ namespace FireTabletManager
             TrackerPlace = Regex.Replace(TrackerPlace ?? "", @"[^\p{L}\p{N} ,.'-]", "").Trim();
             if (TrackerPlace.Length > 40) TrackerPlace = TrackerPlace.Substring(0, 40);
             MapLabel = Regex.Replace(MapLabel ?? "", @"[^\p{L}\p{N} ,.'#/-]", "").Trim();
+            var hidden = new List<string>();
+            foreach (var part in TrackerParts) if (Hides(part)) hidden.Add(part);
+            TrackerHide = string.Join(",", hidden.ToArray());
             if (MapLabel.Length > 120) MapLabel = MapLabel.Substring(0, 120);
             if (!Regex.IsMatch(TrackerTz ?? "", @"^[A-Za-z_/+-]{1,40}$")) TrackerTz = "";
             if (!Regex.IsMatch(PiAddress ?? "", @"^[A-Za-z0-9.-]{1,60}(:\d{1,5})?$")) PiAddress = "";
@@ -184,6 +190,7 @@ namespace FireTabletManager
             return "window.TRACKER_LOCAL = {\"offStart\":" + DarkFrom + ",\"offEnd\":" + DarkUntil + ",\"darkAgain\":" + DarkAgainSeconds + (AdsbSource.Length > 0 ? ",\"adsb\":\"" + AdsbSource + "\"" : "") +
                 (TrackerPlace.Length > 0 ? ",\"place\":\"" + TrackerPlace.Replace("'", "\\u0027") + "\"" : "") + (TrackerTz.Length > 0 ? ",\"tz\":\"" + TrackerTz + "\"" : "") +
                 (PiAddress.Length > 0 ? ",\"pi\":\"" + PiAddress + "\"" : "") +
+                (TrackerHide.Length > 0 ? ",\"show\":{\"" + TrackerHide.Replace(",", "\":false,\"") + "\":false}" : "") +
                 (WeatherLat != null ? ",\"lat\":" + Num(WeatherLat.Value) + ",\"lon\":" + Num(WeatherLon.Value) : "") +
                 (MapLat != null ? ",\"mapLat\":" + Num(MapLat.Value) + ",\"mapLon\":" + Num(MapLon.Value)
                     : WeatherLat != null ? ",\"mapLat\":" + Num(WeatherLat.Value) + ",\"mapLon\":" + Num(WeatherLon.Value) : "") + "};\n"; // no map address: centre on the weather town

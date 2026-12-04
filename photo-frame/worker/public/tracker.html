@@ -173,6 +173,11 @@
   var TL = window.TRACKER_LOCAL || {};
   if (typeof TL.lat === 'number' && typeof TL.lon === 'number') { LAT = TL.lat; LON = TL.lon; }
   if (TL.tz) { TZ = TL.tz; }
+  // What to show, chosen in the app. Anything not listed as false is shown.
+  var SHOWN = TL.show || {};
+  function shows(k) { return SHOWN[k] !== false; }
+  if (!shows('weather')) { document.getElementById('left').style.display = 'none'; }
+  if (!shows('forecast')) { document.getElementById('hourly').style.display = 'none'; document.getElementById('cols').style.bottom = '1.6vh'; }
   if (TL.place) { document.getElementById('place').textContent = TL.place; document.title = TL.place + ' Weather Station'; }
   // Your ADS-B reader (tar1090 / readsb). Distances are worked out from HOME below, not from the antenna.
   var ADSB_URL = 'http://10.3.40.67:8080/data/aircraft.json';
@@ -632,7 +637,7 @@
     var over = [];
     for (i = 0; i < list.length; i++) { if (list[i]._d <= NEAR_NM) over.push(list[i]); }
     var wasOvr = $('right').className === 'ovr';
-    $('right').className = over.length ? 'ovr' : '';
+    $('right').className = over.length && shows('overhead') ? 'ovr' : '';
     setText('ptitle', over.length ? '\u2708 Overhead now' : 'Planes nearby');
     if (over.length !== 0 || wasOvr) scheduleDraw();      // the map card changes size when the overhead card opens/closes
     if (over.length) { renderOverhead(over); return; }
@@ -720,7 +725,7 @@
     // range rings
     var rings = [5, 10, 20];
     ctx.lineWidth = 1; ctx.font = (11 * f) + 'px Roboto, Arial, sans-serif'; ctx.textAlign = 'center';
-    for (i = 0; i < rings.length; i++) {
+    for (i = 0; shows('rings') && i < rings.length; i++) {
       ctx.beginPath(); ctx.arc(mx, my, rings[i] * K * ppn, 0, Math.PI * 2);
       ctx.strokeStyle = 'rgba(140,190,240,0.30)'; ctx.stroke();
       ctx.fillStyle = 'rgba(160,200,240,0.65)'; ctx.fillText(rings[i] + ' ' + UNIT, mx, my - rings[i] * K * ppn - 3);
@@ -780,7 +785,7 @@
     // labels: nearest first (overhead ones are bigger and gold), skip any that would overlap one already placed
     var order = vis.slice(0).sort(function (p, q) { return (p._d || 999) - (q._d || 999); });
     var placed = [], count = 0;
-    for (i = 0; i < order.length && count < 12; i++) {
+    for (i = 0; shows('cards') && i < order.length && count < 12; i++) {
       a = order[i];
       var isO = typeof a._d === 'number' && a._d <= NEAR_NM, k = isO ? 1.35 : 1;
       var cs = (a.flight || '').replace(/\s+$/, '') || a.r || String(a.hex).toUpperCase();
@@ -790,11 +795,11 @@
       var l2 = (!full && a.t ? a.t + ' ' : '') + alt + (typeof a.gs === 'number' ? '  ' + Math.round(a.gs) + ' kt' : '');
       var tail = (a.r && a.r !== cs) ? a.r : '';
       var l1 = tail ? cs + '  ' + tail : cs, l0 = tagOf(a).toUpperCase();
-      var rows = [{ t: l1, b: 1, s: 12, c: isO ? '#1a1300' : '#ffffff' },
-                  { t: l0, b: 1, s: 9.5, c: isO ? '#5a4200' : (l0 === 'PRIVATE AIRCRAFT' ? '#7dff8a' : '#ffb000') }];
-      if (full) rows.push({ t: full, b: 0, s: 11, c: isO ? '#1a1300' : '#ffffff' });
-      if (rt) rows.push({ t: routeTxt(rt), b: 0, s: 11, c: isO ? '#3a2d00' : '#8fd0ff' });
-      rows.push({ t: l2, b: 0, s: 11, c: isO ? '#3a2d00' : '#b9cde2' });
+      var rows = [{ t: l1, b: 1, s: 12, c: isO ? '#1a1300' : '#ffffff' }];
+      if (shows('airline')) rows.push({ t: l0, b: 1, s: 9.5, c: isO ? '#5a4200' : (l0 === 'PRIVATE AIRCRAFT' ? '#7dff8a' : '#ffb000') });
+      if (full && shows('type')) rows.push({ t: full, b: 0, s: 11, c: isO ? '#1a1300' : '#ffffff' });
+      if (rt && shows('route')) rows.push({ t: routeTxt(rt), b: 0, s: 11, c: isO ? '#3a2d00' : '#8fd0ff' });
+      if (shows('altspeed')) rows.push({ t: l2, b: 0, s: 11, c: isO ? '#3a2d00' : '#b9cde2' });
       var bw = 0, bh = (12 * rows.length + 4) * f * k, ri;
       for (ri = 0; ri < rows.length; ri++) { ctx.font = rowFont(rows[ri], f * k); bw = Math.max(bw, ctx.measureText(rows[ri].t).width); }
       bw += 10;
