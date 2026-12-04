@@ -104,6 +104,18 @@ namespace FireTabletManager
             });
         }
 
+        // For the sidebar: the tablet's badge, small, with its status dot in the corner.
+        public static Bitmap NavIcon(string role, Color status, Color behind)
+        {
+            return Make("nav-" + role + status.ToArgb() + behind.ToArgb(), 24, 24, g =>
+            {
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.DrawImage(Badge(role), 0, 1, 21, 21);
+                using (var ring = new SolidBrush(behind)) g.FillEllipse(ring, 13, 13, 11, 11);
+                using (var dot = new SolidBrush(status)) g.FillEllipse(dot, 15, 15, 7, 7);
+            });
+        }
+
         public static Bitmap Dot(Color color)
         {
             return Make("dot" + color.ToArgb(), 16, 16, g => { using (var fill = new SolidBrush(color)) g.FillEllipse(fill, 3, 3, 10, 10); });

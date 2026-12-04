@@ -19,7 +19,7 @@ A tray app for the Fire tablets, built like BusyLightz: C#, no installs needed t
 ## Layout (1.0.7)
 One window with a sidebar: **Overview** (a tile per tablet and the sync state), a page per tablet, and **Settings** (General, Screens, About).
 - A photo frame's page holds the photo sync (with a progress bar), the sync schedule and the slideshow options: seconds per photo, and switches for descriptions, the countdown timer and transitions.
-- A tracker's page holds **Send page to tablet**.
+- A tracker's page holds **Update this tablet**.
 - **Save and send to tablet** / **Save and send to tablets** put the page and settings on the tablets and reload them in seconds, without a full photo sync. **Sync now** also reloads the photo frames when it finishes.
 
 ## Where it runs

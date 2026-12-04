@@ -24,7 +24,7 @@ More Tablet Options can be added over time.
 
 - **Watches every tablet.** Online or offline, battery, what is on screen, and the type of tablet.
 - **Controls them.** Screen dark, wake, reload, screenshot, restart, and every Fully Kiosk setting.
-- **Syncs the photos.** On a schedule you choose, with a progress bar and a tray warning if a sync fails or stops running.
+- **Syncs the photos.** On a schedule you choose (once a day, or every 2 to 12 hours), with a progress bar and a tray warning if a sync fails or stops running.
 - **Turns screens off at night.** Off at 9 PM, on at 8 AM by default. Touch a dark screen and it goes dark again after a minute.
 - **Lives in the tray.** Right-click for each tablet's state, Sync now, all screens dark or awake, and updates.
 - **Updates itself** from this project's Releases.
@@ -35,7 +35,7 @@ A photo frame's page holds its controls, the photo sync, the sync schedule and t
 
 ![A photo frame's page with the sync progress bar](docs/images/photo-frame.png)
 
-A tracker's page sends the tracker page and your screen hours to the tablet.
+A tracker's page picks where the plane data comes from and updates the tablet. Every tablet page has a live preview of the tablet's screen.
 
 ![A flight tracker's page](docs/images/tracker.png)
 
@@ -74,10 +74,22 @@ The installer is not code-signed, so Windows may show a warning the first time.
 2. **In the app,** choose **Scan network** or **Add tablet**, then pick its Tablet Option.
 3. Use **Rename** on a tablet's page if you want a different name. Press **Log in** and type that Remote Admin password. It is kept on your PC only.
 4. **Photo frame:** on its page press **iCloud album link** and paste the album's public link, then **More > Set up nightly sync**, then **Sync now**.
-5. **Flight tracker:** on its page press **Send page to tablet**.
+5. **Flight tracker:** on its page fill in **Location** (your town for the weather, and the map centre), pick where the plane data comes from, then press **Update this tablet**.
 6. **Settings > Screens:** choose the off and on hours, then **Save and send to tablets**.
 
 Only one PC should run the photo sync. It has to be switched on, with you signed in, at the scheduled time; if it was off, the sync runs when it is next on.
+
+## Give each tablet a fixed address
+
+The app finds each tablet by its network address (its IP address). Routers hand these out for a while and can give a tablet a different one later, for example after a power cut. When that happens the tablet shows as **Offline** in the app even though it is working.
+
+The fix is to make the address permanent, once:
+
+1. Open your router's settings page or app and find the list of connected devices.
+2. Find the tablet and choose the option usually called **DHCP reservation**, **static lease**, **fixed IP** or **always use this address**.
+3. Save. The tablet now keeps the same address for good.
+
+This is often called giving the device a *static IP*. Doing it on the router is easier and safer than typing a fixed address into the tablet itself.
 
 ## Looking after the tablet's battery
 
@@ -124,7 +136,7 @@ Also here: [REBUILD.md](REBUILD.md) (after reinstalling a PC), [ROADMAP-PUBLIC.m
 
 ## Good to know
 
-- This started as one home's setup, so some defaults are that home's: the tracker page has a fixed location and receiver address that you edit in `flight-tracker/flighttracker.html`. Moving these into the app's settings is on the roadmap.
+- This started as one home's setup, so the tracker page has that home's town and map centre built in. Set your own on the tracker's page in the app (**Location**), then press **Update this tablet**.
 - `photo-frame/1-deploy-worker.bat` and the `worker/` folder belong to an older Cloudflare version that is switched off. You do not need them.
 
 ## Support

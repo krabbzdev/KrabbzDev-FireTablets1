@@ -12,7 +12,7 @@ namespace FireTabletManager
         // Returns true when the tablet was filled in and saved.
         public static bool EditTablet(IWin32Window owner, Tablet tablet, List<Tablet> all)
         {
-            using (var form = Ui.Dialog(tablet.Id == null ? "Add tablet" : "Edit tablet", 420, 300))
+            using (var form = Ui.Dialog(tablet.Id == null ? "Add tablet" : "Edit tablet", 420, 380))
             {
                 var name = Ui.Box(260); name.Text = tablet.Name ?? "";
                 var ip = Ui.Box(260); ip.Text = tablet.Ip ?? "";
@@ -22,6 +22,8 @@ namespace FireTabletManager
                 var note = Ui.Label(TabletOption.All[role.SelectedIndex].Note, true);
                 note.MaximumSize = new System.Drawing.Size(380, 0);
                 role.SelectedIndexChanged += (s, e) => note.Text = TabletOption.All[role.SelectedIndex].Note;
+                var fixedTip = Ui.Label("Best: reserve this address for the tablet in your router (DHCP reservation or static IP), so it never changes. Otherwise the tablet may show as Offline after the router gives it a new one.", true);
+                fixedTip.MaximumSize = new System.Drawing.Size(380, 0);
                 var save = Ui.Button("Save", null, true);
                 save.Click += (s, e) =>
                 {
@@ -36,7 +38,7 @@ namespace FireTabletManager
                     form.DialogResult = DialogResult.OK;
                 };
                 var body = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, Padding = new Padding(16), WrapContents = false };
-                body.Controls.AddRange(new Control[] { Ui.Label("Name"), name, Ui.Label("Address"), ip, Ui.Label("Tablet Options"), role, note, save });
+                body.Controls.AddRange(new Control[] { Ui.Label("Name"), name, Ui.Label("Address"), ip, fixedTip, Ui.Label("Tablet Options"), role, note, save });
                 form.Controls.Add(body);
                 form.AcceptButton = save;
                 return form.ShowDialog(owner) == DialogResult.OK;

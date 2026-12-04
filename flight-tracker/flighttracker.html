@@ -169,8 +169,14 @@
 <script>
 (function () {
   var LAT = 27.9659, LON = -82.8001, TZ = 'America/New_York';
+  // Chosen in the app (tracker-settings.js): the weather place, the map centre and the receiver's address.
+  var TL = window.TRACKER_LOCAL || {};
+  if (typeof TL.lat === 'number' && typeof TL.lon === 'number') { LAT = TL.lat; LON = TL.lon; }
+  if (TL.tz) { TZ = TL.tz; }
+  if (TL.place) { document.getElementById('place').textContent = TL.place; document.title = TL.place + ' Weather Station'; }
   // Your ADS-B reader (tar1090 / readsb). Distances are worked out from HOME below, not from the antenna.
   var ADSB_URL = 'http://10.3.40.67:8080/data/aircraft.json';
+  if (TL.pi) { ADSB_URL = 'http://' + TL.pi + '/data/aircraft.json'; }
   // No Raspberry Pi? tracker-adsb.js can set a free FlyItalyADSB key; planes then come from the internet instead.
   var ONLINE_KEY = window.ADSB_ONLINE_KEY || '';
   // Where the planes come from: pi (your own receiver), flyitaly (needs the key above), adsbfi or opensky (no key). Chosen in the app, or window.ADSB_SOURCE.
@@ -192,6 +198,7 @@
   var MAX_ROWS = 4;
   // Map centre and the point 'overhead' is measured from: Congo River Golf, 20060 US Hwy 19 N, Clearwater. Edit to move it.
   var HOME_LAT = 27.9545, HOME_LON = -82.7307;
+  if (typeof TL.mapLat === 'number' && typeof TL.mapLon === 'number') { HOME_LAT = TL.mapLat; HOME_LON = TL.mapLon; }
   if (FEED === 'flyitaly') { ADSB_URL = 'https://api.flyitalyadsb.com/v2/lat/' + HOME_LAT + '/lon/' + HOME_LON + '/dist/25'; }   // 25 nautical miles around HOME
   if (FEED === 'adsbfi') { ADSB_URL = 'https://opendata.adsb.fi/api/v2/lat/' + HOME_LAT + '/lon/' + HOME_LON + '/dist/25'; }
   if (FEED === 'opensky') {

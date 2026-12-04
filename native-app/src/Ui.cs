@@ -203,6 +203,8 @@ namespace FireTabletManager
     {
         bool over;
         public Bitmap Glyph;
+        public int GlyphSize = 16;
+        public string Extra; // a short note at the right edge, such as the type of tablet
         public override Size GetPreferredSize(Size proposed)
         {
             var size = base.GetPreferredSize(proposed);
@@ -231,11 +233,18 @@ namespace FireTabletManager
             {
                 int text = TextRenderer.MeasureText(g, Text, Font).Width;
                 int left = TextAlign == ContentAlignment.MiddleLeft ? 8 : Math.Max(6, (Width - text - 20) / 2);
-                g.DrawImage(Glyph, left, (Height - 16) / 2, 16, 16);
-                area = new Rectangle(left + 18, 0, Width - left - 18 - (TextAlign == ContentAlignment.MiddleLeft ? 0 : left), Height);
+                g.DrawImage(Glyph, left, (Height - GlyphSize) / 2, GlyphSize, GlyphSize);
+                area = new Rectangle(left + GlyphSize + 2, 0, Width - left - GlyphSize - 2 - (TextAlign == ContentAlignment.MiddleLeft ? 0 : left), Height);
             }
+            if (!string.IsNullOrEmpty(Extra))
+                using (var small = new Font(Font.FontFamily, 7.5f, FontStyle.Bold))
+                {
+                    int w = TextRenderer.MeasureText(g, Extra, small).Width;
+                    TextRenderer.DrawText(g, Extra, small, new Rectangle(Width - w - 8, 0, w + 4, Height), BackColor == Ui.Blue ? Color.FromArgb(205, 222, 255) : Ui.Mute, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
+                    area = new Rectangle(area.X, area.Y, Math.Max(10, Width - w - 10 - area.X), area.Height);
+                }
             TextRenderer.DrawText(g, Text, Font, area, Enabled ? ForeColor : Ui.Mute,
-                TextAlign == ContentAlignment.MiddleLeft ? TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.LeftAndRightPadding : TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                TextAlign == ContentAlignment.MiddleLeft ? TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.LeftAndRightPadding | TextFormatFlags.EndEllipsis : TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         }
     }
 
@@ -326,6 +335,22 @@ namespace FireTabletManager
             if (level < 0) return;
             using (var track = new SolidBrush(Ui.Dark ? Color.FromArgb(45, 66, 98) : Color.FromArgb(208, 217, 232))) using (var path = Ui.Rounded(new RectangleF(12, Height - 12, Width - 24, 5), 2.5f)) g.FillPath(track, path);
             using (var bar = new SolidBrush(tint)) using (var path = Ui.Rounded(new RectangleF(12, Height - 12, Math.Max(5, (Width - 24) * level / 100f), 5), 2.5f)) g.FillPath(bar, path);
+        }
+    }
+
+    // A tablet-shaped frame around the live preview.
+    public class Bezel : Panel
+    {
+        public Bezel() { DoubleBuffered = true; }
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.Clear(Parent != null ? Parent.BackColor : Ui.Card);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var body = new SolidBrush(Color.FromArgb(18, 20, 26)))
+            using (var edge = new Pen(Ui.Dark ? Color.FromArgb(70, 84, 108) : Color.FromArgb(150, 160, 176), 1.5f))
+            using (var path = Ui.Rounded(new RectangleF(1, 1, Width - 3, Height - 3), 14)) { g.FillPath(body, path); g.DrawPath(edge, path); }
+            using (var cam = new SolidBrush(Color.FromArgb(60, 66, 80))) g.FillEllipse(cam, Width / 2 - 2, 4, 4, 4);
         }
     }
 }

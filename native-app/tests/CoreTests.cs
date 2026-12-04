@@ -44,6 +44,12 @@ static class CoreTests
         Check(Album.IsValid("https://www.icloud.com/sharedalbum/#D2FAKEfake-FAKE_fake0123456789"), "long album link");
         var feed = new AppSettings { AdsbSource = "adsbfi" };
         Check(feed.TrackerScript().Contains("\"adsb\":\"adsbfi\"") && !new AppSettings { AdsbSource = "x\";alert(1)" }.TrackerScript().Contains("adsb"), "tracker plane source");
+        var spot = Places.Read("{\"results\":[{\"name\":\"Clearwater\",\"latitude\":27.96585,\"longitude\":-82.8001,\"admin1\":\"Florida\",\"timezone\":\"America/New_York\"}]}");
+        Check(spot.Name == "Clearwater, Florida" && spot.Tz == "America/New_York" && Places.Read("{}") == null, "place lookup");
+        var where = new AppSettings { TrackerPlace = "Tampa\"};x<", WeatherLat = 27.95, WeatherLon = -82.46, MapLat = 95, MapLon = 0, PiAddress = "192.168.1.20:8080", TrackerTz = "America/New_York", SyncEveryHours = 4 };
+        string script = where.TrackerScript();
+        Check(script.Contains("\"place\":\"Tampax\"") && script.Contains("\"lat\":27.95,\"lon\":-82.46") && !script.Contains("mapLat") && script.Contains("\"pi\":\"192.168.1.20:8080\""), "tracker place " + script);
+        Check(where.RepeatScript().Contains("-RepetitionInterval (New-TimeSpan -Hours 4)") && where.LongestGapHours() == 4 && new AppSettings { SyncEveryHours = 5 }.Clean().SyncEveryHours == 0, "repeat schedule");
         int pct; string step;
         Check(Progress.Read("@progress 42 Downloading photo 90 of 228", out pct, out step) && pct == 42 && step == "Downloading photo 90 of 228" && !Progress.Read("Done.", out pct, out step), "progress line");
         var sched = new AppSettings(); sched.Clean();

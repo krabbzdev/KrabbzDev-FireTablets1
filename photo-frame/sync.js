@@ -220,6 +220,7 @@ async function main() {
   var meta = {};
   photos.forEach(function (p) { var c = pick(p); if (c) { wanted[p.photoGuid] = c; guids.push(p.photoGuid); meta[p.photoGuid] = { d: p.dateCreated || '', c: p.caption || '' }; } });
   if (!guids.length) { console.error('No photos found in that album.'); process.exit(1); }
+  if (photos.length > guids.length) { console.log('The album has ' + photos.length + ' items. ' + (photos.length - guids.length) + ' are videos or have no picture to show, so ' + guids.length + ' photos are used.'); }
 
   var result = await download(host, token, guids.map(function (g) { return { guid: g, checksum: wanted[g] }; }), undefined,
     function (n, total) { progress(5 + 75 * n / total, 'Downloading photo ' + n + ' of ' + total); });

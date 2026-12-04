@@ -229,6 +229,17 @@ else if (!window.FEED) { window.FEED = location.origin + '/photos.json' + locati
   if (window.FEED) { loadFeed(); } else { debug('f', 'FEED not set: using local photos only'); shuffle(); next(); }
   // Apple's photo links expire (within about an hour), so fetch a fresh list every 20 minutes.
   if (window.FEED) { setInterval(function () { loadFeed(true); }, 20 * 60 * 1000); }
+  // Copy on the tablet: look every 10 minutes for a new photos.js (a sync ran) and reload to show it.
+  if (location.protocol === 'file:') {
+    var photosWere = JSON.stringify(window.PHOTOS || []);
+    setInterval(function () {
+      var s = document.createElement('script');
+      s.src = 'photos.js?' + new Date().getTime();
+      s.onload = function () { if (JSON.stringify(window.PHOTOS || []) !== photosWere) { location.reload(); } s.parentNode.removeChild(s); };
+      s.onerror = function () { s.parentNode.removeChild(s); };
+      document.body.appendChild(s);
+    }, 10 * 60 * 1000);
+  }
   // Copy on the tablet: dark 9 PM to 8 AM, unless photos.js brought settings chosen in Fire Tablet Manager.
   function localSettings() {
     var s = window.SETTINGS || {};

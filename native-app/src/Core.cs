@@ -57,6 +57,24 @@ namespace FireTabletManager
         public int DarkUntil { get; set; }          // ...until this one. The same hour twice = never off.
         public int PhotoSeconds { get; set; }
         public int DarkAgainSeconds { get; set; }   // after a touch in the off hours
+        public int SyncEveryHours { get; set; }     // 0 = once a day, else repeat every this many hours
+        public static readonly int[] RepeatChoices = { 0, 12, 6, 4, 2 };
+        public string TrackerPlace { get; set; }    // shown on the tracker, such as "Clearwater, FL"
+        public string TrackerTz { get; set; }
+        public double? WeatherLat { get; set; }
+        public double? WeatherLon { get; set; }
+        public double? MapLat { get; set; }
+        public double? MapLon { get; set; }
+        public string PiAddress { get; set; }       // the ADS-B receiver, such as 192.168.1.20:8080
+
+        // Runs again through the day: the extra lines for the PowerShell that registers the job.
+        public string RepeatScript()
+        {
+            if (SyncEveryHours <= 0) return "";
+            string at = SyncHour.ToString("00") + ":" + SyncMinute.ToString("00");
+            return "$t.Repetition = (New-ScheduledTaskTrigger -Once -At '" + at + "' -RepetitionInterval (New-TimeSpan -Hours " + SyncEveryHours + ") -RepetitionDuration (New-TimeSpan -Hours 23 -Minutes 59)).Repetition\n";
+        }
+
         public string AdsbSource { get; set; }      // tracker planes: "" = Raspberry Pi, flyitaly, adsbfi, opensky
         public static readonly string[] AdsbSources = { "", "flyitaly", "adsbfi", "opensky" };
         public bool HideLabels { get; set; }        // place, date and caption on each photo
@@ -81,7 +99,7 @@ namespace FireTabletManager
         {
             var on = Days(); int longest = 1, gap = 0;
             for (int i = 0; i < 14; i++) { gap++; if (on[i % 7]) { if (gap > longest && i >= 7) longest = gap; gap = 0; } }
-            return longest * 24;
+            return SyncEveryHours > 0 ? (longest - 1) * 24 + SyncEveryHours : longest * 24;
         }
 
         // The trigger part of the PowerShell that registers the job. Built only from numbers and fixed day names.
@@ -96,7 +114,7 @@ namespace FireTabletManager
         public string ScheduleText()
         {
             var time = new DateTime(2000, 1, 1, SyncHour, SyncMinute, 0).ToString("h:mm tt");
-            return (string.IsNullOrEmpty(SyncDays) ? "every day" : SyncDays.Replace(",", ", ")) + " at " + time;
+            return (string.IsNullOrEmpty(SyncDays) ? "every day" : SyncDays.Replace(",", ", ")) + (SyncEveryHours > 0 ? " every " + SyncEveryHours + " hours, starting at " : " at ") + time;
         }
 
         public AppSettings()
@@ -117,6 +135,13 @@ namespace FireTabletManager
             if (DarkAgainSeconds < 10 || DarkAgainSeconds > 3600) DarkAgainSeconds = 60;
             if (Array.IndexOf(AdsbSources, AdsbSource ?? "") < 0) AdsbSource = "";
             AdsbSource = AdsbSource ?? "";
+            if (Array.IndexOf(RepeatChoices, SyncEveryHours) < 0) SyncEveryHours = 0;
+            TrackerPlace = Regex.Replace(TrackerPlace ?? "", @"[^\p{L}\p{N} ,.'-]", "").Trim();
+            if (TrackerPlace.Length > 40) TrackerPlace = TrackerPlace.Substring(0, 40);
+            if (!Regex.IsMatch(TrackerTz ?? "", @"^[A-Za-z_/+-]{1,40}$")) TrackerTz = "";
+            if (!Regex.IsMatch(PiAddress ?? "", @"^[A-Za-z0-9.-]{1,60}(:\d{1,5})?$")) PiAddress = "";
+            if (WeatherLat == null || WeatherLon == null || Math.Abs(WeatherLat.Value) > 90 || Math.Abs(WeatherLon.Value) > 180) WeatherLat = WeatherLon = null;
+            if (MapLat == null || MapLon == null || Math.Abs(MapLat.Value) > 90 || Math.Abs(MapLon.Value) > 180) MapLat = MapLon = null;
             if (SyncHour < 0 || SyncHour > 23) SyncHour = 3;
             if (SyncMinute < 0 || SyncMinute > 59) SyncMinute = 0;
             var kept = new List<string>();
@@ -138,6 +163,8 @@ namespace FireTabletManager
             File.WriteAllText(file, new JavaScriptSerializer().Serialize(Clean()));
         }
 
+        static string Num(double v) { return Math.Round(v, 5).ToString(System.Globalization.CultureInfo.InvariantCulture); }
+
         // What sync.js reads (frame-settings.json).
         public string FrameJson()
         {
@@ -150,7 +177,11 @@ namespace FireTabletManager
         public string TrackerScript()
         {
             Clean();
-            return "window.TRACKER_LOCAL = {\"offStart\":" + DarkFrom + ",\"offEnd\":" + DarkUntil + ",\"darkAgain\":" + DarkAgainSeconds + (AdsbSource.Length > 0 ? ",\"adsb\":\"" + AdsbSource + "\"" : "") + "};\n";
+            return "window.TRACKER_LOCAL = {\"offStart\":" + DarkFrom + ",\"offEnd\":" + DarkUntil + ",\"darkAgain\":" + DarkAgainSeconds + (AdsbSource.Length > 0 ? ",\"adsb\":\"" + AdsbSource + "\"" : "") +
+                (TrackerPlace.Length > 0 ? ",\"place\":\"" + TrackerPlace.Replace("'", "\\u0027") + "\"" : "") + (TrackerTz.Length > 0 ? ",\"tz\":\"" + TrackerTz + "\"" : "") +
+                (PiAddress.Length > 0 ? ",\"pi\":\"" + PiAddress + "\"" : "") +
+                (WeatherLat != null ? ",\"lat\":" + Num(WeatherLat.Value) + ",\"lon\":" + Num(WeatherLon.Value) : "") +
+                (MapLat != null ? ",\"mapLat\":" + Num(MapLat.Value) + ",\"mapLon\":" + Num(MapLon.Value) : "") + "};\n";
         }
     }
 
@@ -338,6 +369,24 @@ namespace FireTabletManager
         public int Result;      // 0 ok, 267009 running, 267011 never ran
         public DateTime Last;
         public DateTime Next;
+    }
+
+    // Finds a town's position and time zone by name (Open-Meteo's free place search).
+    public class Place { public string Name; public double Lat, Lon; public string Tz; }
+    public static class Places
+    {
+        public static string Url(string name) { return "https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&format=json&name=" + Uri.EscapeDataString(name.Trim()); }
+
+        public static Place Read(string json)
+        {
+            var d = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(json);
+            object list;
+            if (d == null || !d.TryGetValue("results", out list) || !(list is System.Collections.ArrayList) || ((System.Collections.ArrayList)list).Count == 0) return null;
+            var r = (Dictionary<string, object>)((System.Collections.ArrayList)list)[0];
+            object v;
+            string region = r.TryGetValue("admin1", out v) && v != null ? ", " + v : "";
+            return new Place { Name = r["name"] + region, Lat = Convert.ToDouble(r["latitude"]), Lon = Convert.ToDouble(r["longitude"]), Tz = r.TryGetValue("timezone", out v) && v != null ? v.ToString() : "" };
+        }
     }
 
     public static class Progress

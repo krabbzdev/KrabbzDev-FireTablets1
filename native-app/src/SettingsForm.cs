@@ -205,10 +205,14 @@ namespace FireTabletManager
             for (int i = 0; i < 24; i++) hourNames[i] = new DateTime(2000, 1, 1, i, 0, 0).ToString("h tt");
             var hour = Choice(hourNames, settings.SyncHour, i => { });
             var minutes = new[] { 0, 15, 30, 45 };
+            hour.Width = 90;
             var minute = Choice(new[] { ":00", ":15", ":30", ":45" }, Math.Max(0, Array.IndexOf(minutes, settings.SyncMinute)), i => { });
+            minute.Width = 70;
             var on = settings.Days();
             var days = new CheckBox[7]; // pills
             for (int i = 0; i < 7; i++) days[i] = new Pill { Text = AppSettings.DayNames[i], Checked = on[i], AutoSize = true, Margin = new Padding(0, 2, 6, 10) };
+            var repeat = Choice(new[] { "Once a day", "Every 12 hours", "Every 6 hours", "Every 4 hours", "Every 2 hours" }, Array.IndexOf(AppSettings.RepeatChoices, settings.SyncEveryHours), i => { });
+            repeat.Width = 140;
             var scheduleNote = Wrap("");
             Button saveSchedule = null;
             saveSchedule = Ui.Button("Save schedule", async () =>
@@ -216,7 +220,7 @@ namespace FireTabletManager
                 var picked = new List<string>();
                 for (int i = 0; i < 7; i++) if (days[i].Checked) picked.Add(AppSettings.DayNames[i]);
                 if (picked.Count == 0) { scheduleNote.Text = "Pick at least one day."; return; }
-                settings.SyncHour = hour.SelectedIndex; settings.SyncMinute = minutes[minute.SelectedIndex]; settings.SyncDays = string.Join(",", picked.ToArray());
+                settings.SyncEveryHours = AppSettings.RepeatChoices[repeat.SelectedIndex]; settings.SyncHour = hour.SelectedIndex; settings.SyncMinute = minutes[minute.SelectedIndex]; settings.SyncDays = string.Join(",", picked.ToArray());
                 Save();
                 saveSchedule.Enabled = false;
                 scheduleNote.Text = "Saving...";
@@ -226,9 +230,9 @@ namespace FireTabletManager
             }, true);
             Page("Photo Frame", "Needs this app on a Windows PC to do the sync. Changes reach the tablet at the next sync run from this PC; press Reload page on the tablet card to see them at once.",
                 Ui.Label("Sync schedule", false, 10f, true),
-                Ui.Row(Ui.Label("Run the sync at"), hour, minute),
+                Ui.Row(Ui.Label("Run the sync"), repeat, Ui.Label("starting at"), hour, minute),
                 Ui.Row(days),
-                Wrap("The tablet reloads itself at 4 AM, so a sync before then shows the same morning. Changing the schedule asks for administrator permission."),
+                Wrap("The tablet shows new photos within 10 minutes of a sync. Changing the schedule asks for administrator permission."),
                 saveSchedule, scheduleNote,
                 Ui.Label("Slideshow", false, 10f, true),
                 Ui.Row(Ui.Label("Seconds per photo"), seconds),
@@ -285,7 +289,9 @@ namespace FireTabletManager
             Page("About", Updater.AppName + " " + Application.ProductVersion + " by KrabbzDev.",
                 Ui.Row(Ui.Button("Project page", () => Open(Updater.ProjectPage), true), Ui.Button("Help", () => Open(Updater.ProjectPage + "#readme")), Ui.Button("Buy me a coffee", "coffee", () => Open(Updater.CoffeeUrl)),
                     Ui.Button("Wall mount (Fire HD 10)", () => Open("https://makerworld.com/en/models/684985-fire-hd-10-gen-9-2019-tablet-wall-mount"))),
-                Wrap("The wall mount is made for the 2019 HD 10; check the fit on other years."));
+                Wrap("The wall mount is made for the 2019 HD 10; check the fit on other years."),
+                Ui.Label("Tip: give each tablet a fixed address", false, 9f, true),
+                Wrap("This app finds a tablet by its network address. Routers hand addresses out again from time to time, so a tablet can come back with a different one and show as Offline. In your router, find the tablet in the list of connected devices and choose the option usually called DHCP reservation, static lease or fixed IP. The tablet then keeps the same address for good."));
         }
     }
 }

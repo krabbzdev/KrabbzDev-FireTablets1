@@ -160,7 +160,8 @@ namespace FireTabletManager
                 "New-NetFirewallRule -DisplayName " + Quote(TaskName) + " -Direction Inbound -Action Allow -Program " + Quote(node) + " -RemoteAddress LocalSubnet | Out-Null\n" +
                 "$a = New-ScheduledTaskAction -Execute " + Quote(node) + " -Argument 'sync.js' -WorkingDirectory " + Quote(Folder) + "\n" +
                 "$p = New-ScheduledTaskPrincipal -UserId " + Quote(user) + " -LogonType Interactive\n" +
-                "Register-ScheduledTask -TaskName " + Quote(TaskName) + " -Force -Action $a -Principal $p -Trigger (" + settings.TriggerScript() + ") -Settings (New-ScheduledTaskSettingsSet -StartWhenAvailable) | Out-Null");
+                "$t = " + settings.TriggerScript() + "\n" + settings.RepeatScript() +
+                "Register-ScheduledTask -TaskName " + Quote(TaskName) + " -Force -Action $a -Principal $p -Trigger $t -Settings (New-ScheduledTaskSettingsSet -StartWhenAvailable) | Out-Null");
         }
 
         public static bool RemoveNightly()
