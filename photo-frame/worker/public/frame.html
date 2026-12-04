@@ -40,7 +40,7 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none
 <!--FEED-->
 <script>
 // Served by the Worker (https): the feed address is this page's own address with /photos.json. Copy on the tablet (file://): config.js and photos.js.
-if (location.protocol === 'file:') { document.write('<script src="config.js"><\/script><script src="photos.js"><\/script>'); }
+if (location.protocol === 'file:') { document.write('<script src="config.js"><\/script><script src="photos.js"><\/script><script src="frame-settings.js"><\/script>'); }
 else if (!window.FEED) { window.FEED = location.origin + '/photos.json' + location.search; }
 </script>
 <script>
@@ -48,6 +48,7 @@ else if (!window.FEED) { window.FEED = location.origin + '/photos.json' + locati
   var SECONDS = 30;                 // time per photo
   var DIM_START = 20, DIM_END = 8;  // low brightness from 8 PM to 8 AM
   var NIGHT_PCT = 10, DAY_PCT = 80;
+  var SHOW_TIMER = true, USE_TRANSITIONS = true; // switches in the app
   var SHOW_LABEL = true;            // all of these can be changed remotely from the Worker's /admin page (see applySettings)
 
   // window.FEED (from config.js) = Worker URL; if set, the photo list comes from it. Otherwise photos.js (adb push) is used.
@@ -130,7 +131,7 @@ else if (!window.FEED) { window.FEED = location.origin + '/photos.json' + locati
       paint(back, img);
       var cap = back.querySelector('.cap');
       if (typeof it !== 'string') { show(cap, it); } else { cap.style.display = 'none'; debug('b', 'label: none (old list format, plain links)'); }
-      var tn = pickTransition();
+      var tn = USE_TRANSITIONS ? pickTransition() : 'fade';
       back.style.webkitTransition = back.style.transition = 'none'; // set the starting pose instantly, no animation
       back.className = 'slide pre top t-' + tn;  // 1) draw the new photo (blur included) while it is still invisible
       void back.offsetWidth;
@@ -193,6 +194,8 @@ else if (!window.FEED) { window.FEED = location.origin + '/photos.json' + locati
     OFF_START = o.offStart != null ? o.offStart : null; OFF_END = o.offEnd != null ? o.offEnd : null;
     DARK_AGAIN = o.darkAgain || 60;
     NIGHT_PCT = o.nightPct || 10; DAY_PCT = o.dayPct || 80; SHOW_LABEL = o.showLabel !== false;
+    SHOW_TIMER = o.showTimer !== false; USE_TRANSITIONS = o.transitions !== false;
+    $('count').style.display = SHOW_TIMER ? '' : 'none';
     var m = $('bmsg'); m.textContent = o.message || ''; m.style.display = o.message ? 'block' : 'none';
     var sec = o.seconds || 30;
     if (sec !== SECONDS || !tick) { SECONDS = sec; clearInterval(tick); tick = setInterval(next, SECONDS * 1000); }
@@ -229,7 +232,8 @@ else if (!window.FEED) { window.FEED = location.origin + '/photos.json' + locati
   // Copy on the tablet: dark 9 PM to 8 AM, unless photos.js brought settings chosen in Fire Tablet Manager.
   function localSettings() {
     var s = window.SETTINGS || {};
-    return { offStart: s.offStart != null ? s.offStart : 21, offEnd: s.offEnd != null ? s.offEnd : 8, darkAgain: s.darkAgain, seconds: s.seconds };
+    return { offStart: s.offStart != null ? s.offStart : 21, offEnd: s.offEnd != null ? s.offEnd : 8, darkAgain: s.darkAgain, seconds: s.seconds,
+      showLabel: s.labels, showTimer: s.timer, transitions: s.transitions };
   }
   if (!tick) { applySettings(location.protocol === 'file:' ? localSettings() : {}); } // no feed (or feed not answered yet): defaults
   applyDim(); setInterval(applyDim, 10000);

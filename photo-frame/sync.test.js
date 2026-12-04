@@ -34,6 +34,11 @@ var sync = require('./sync.js');
   fs.writeFileSync(path.join(dir, 'tracker.html'), '<html>tracker</html>');
   fs.writeFileSync(path.join(dir, 'tracker-settings.js'), 'window.TRACKER_LOCAL = {};');
   assert.deepStrictEqual(send.files(dir).map(function (f) { return f.name; }), ['flighttracker.html', 'tracker-settings.js']);
+  fs.writeFileSync(path.join(dir, 'frame.html'), '<html>frame</html>');
+  fs.writeFileSync(path.join(dir, 'frame-settings.json'), '{"offStart":22,"offEnd":7,"labels":false,"timer":"no"}');
+  var ff = send.frameFiles(dir);
+  assert.deepStrictEqual(ff.map(function (f) { return f.name; }), ['frame.html', 'frame-settings.js']);
+  assert.strictEqual(String(ff[1].data), 'window.SETTINGS = {"offStart":22,"offEnd":7,"labels":false};\n');
   var asked;
   global.fetch = async function (url) {
     asked = new URL(url);

@@ -14,11 +14,19 @@ namespace FireTabletManager
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         const string RunName = "FireTabletManager";
 
-        class CardView { public Tablet Tablet; public Label Kind; public Label Head; public Label Detail; public Label Message; public PictureBox Shot; public Button LogIn; public ToolStripMenuItem TrayItem; public bool Busy; }
+        class CardView { public Tablet Tablet; public Label Kind; public Label Head; public Label Detail; public Label Message; public PictureBox Shot; public Button LogIn; public ToolStripMenuItem TrayItem; public bool Busy; public FlowLayoutPanel Page; public RoundButton Tab; public Label TileHead, TileDetail; }
 
         readonly NotifyIcon tray = new NotifyIcon();
         readonly List<CardView> cards = new List<CardView>();
-        readonly FlowLayoutPanel tabletList;
+        readonly FlowLayoutPanel tabStrip, pageHost, syncCard, settingsPage, settingsTabs;
+        readonly Label syncOverview, syncStep, syncStepMini, pageTitle;
+        readonly Bar syncBar = new Bar(), syncBarMini = new Bar();
+        readonly RoundButton settingsTab;
+        readonly SettingsForm settingsForm;
+        readonly FlowLayoutPanel frameOptions;
+        FlowLayoutPanel overviewPage;
+        RoundButton overviewTab;
+        string currentTab = ""; // a tablet's Id, or "" for Overview
         readonly Label syncHead, syncDetail, syncSetup;
         readonly TextBox log;
         readonly Button syncNow;
@@ -36,42 +44,71 @@ namespace FireTabletManager
             this.startHidden = startHidden;
             SyncJudge.StaleHours = settings.LongestGapHours() + 2;
             Text = Updater.AppName;
-            ClientSize = new Size(760, 820);
-            MinimumSize = new Size(500, 400);
+            ClientSize = new Size(1000, 760);
+            MinimumSize = new Size(700, 480);
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = Ui.Back; ForeColor = Ui.Ink; Font = new Font("Segoe UI", 9f);
             Icon = Ui.StatusIcon(Light.Ok);
             Ui.TitleBar(this);
 
-            syncHead = Ui.Label("Checking...", false, 12f, true);
+            syncHead = Ui.Chip("Checking...");
             syncDetail = Ui.Label("", true);
             syncSetup = Ui.Label("", true);
+            syncStep = Ui.Label("", true); syncStepMini = Ui.Label("", true);
+            syncBar.Visible = syncBarMini.Visible = syncStep.Visible = syncStepMini.Visible = false;
             syncNow = Ui.Button("Sync now", "sync", SyncNow, true);
             log = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Width = 660, Height = 90, BackColor = Ui.Soft, ForeColor = Ui.Ink, BorderStyle = BorderStyle.None };
             log.TextChanged += (s, e) => log.Visible = log.TextLength > 0;
             log.Visible = false;
-            var syncCard = Ui.Stack(Ui.Label("PHOTO SYNC ON THIS PC", true, 8f, true), syncHead, syncDetail, syncSetup,
+            syncOverview = Ui.Chip("Checking...");
+            syncCard = Ui.Stack(Ui.Label("PHOTO SYNC ON THIS PC", true, 8f, true), syncHead, syncBar, syncStep, syncDetail, syncSetup,
                 Ui.Row(syncNow, Ui.Button("iCloud album link", SetAlbum),
-                    Ui.Menu("More \u25BE", Ui.Item("Check again", async () => await CheckSync()), Ui.Item("Set up nightly sync", SetUpNightly), Ui.Item("Sync schedule", () => OpenSettings(2)),
+                    Ui.Menu("More \u25BE", Ui.Item("Check again", async () => await CheckSync()), Ui.Item("Set up nightly sync", SetUpNightly), 
                         Ui.Item("Turn off nightly sync", RemoveNightly), Ui.Item("Install Node.js", InstallNode))),
                 log);
 
-            tabletList = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Margin = new Padding(0) };
-
-            var header = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 0, 0, 10), WrapContents = false };
-            var title = Ui.Label(Updater.AppName, false, 15f, true);
-            title.Margin = new Padding(2, 2, 14, 0);
-            header.Controls.AddRange(new Control[] { title, Ui.Button("Settings", "gear", OpenSettings, true),
-                Ui.Button("Add tablet", "plus", AddTablet), Ui.Button("Scan", "search", () => { if (Dialogs.Scan(this, tablets)) TabletsChanged(); }) });
-            var coffee = Ui.Button("Buy me a coffee", "coffee", () => SettingsForm.Open(Updater.CoffeeUrl));
-            ((RoundButton)coffee).Glyph = Art.Glyph("coffee", Color.Black);
+            // Left: the list of pages. Right: the page.
+            var side = new Panel { Dock = DockStyle.Left, Width = 212, BackColor = Ui.Card };
+            tabStrip = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(14, 16, 14, 0), BackColor = Ui.Card };
+            var sideBottom = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(14, 0, 14, 10), BackColor = Ui.Card };
+            settingsTab = Ui.Nav("Settings", Art.Glyph("gear", Ui.Ink), () => ShowTab("settings"));
+            var coffee = Ui.Nav("Buy me a coffee", Art.Glyph("coffee", Color.Black), () => SettingsForm.Open(Updater.CoffeeUrl));
             coffee.BackColor = Color.FromArgb(255, 221, 0); coffee.ForeColor = Color.Black;
-            var bottom = Ui.Stack(Ui.Row(Ui.Button("Update now", "update", () => CheckForUpdate(true), true), coffee),
-                Ui.Label("Version " + Application.ProductVersion + ". Closing this window keeps the app in the tray.", true));
+            sideBottom.Controls.AddRange(new Control[] { settingsTab, Ui.Nav("Update now", Art.Glyph("update", Ui.Ink), () => CheckForUpdate(true)), coffee,
+                Ui.Label("Version " + Application.ProductVersion, true, 8f) });
+            side.Controls.Add(tabStrip);
+            side.Controls.Add(sideBottom);
 
-            var body = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(18, 16, 18, 16) };
-            body.Controls.AddRange(new Control[] { header, syncCard, tabletList, bottom });
+            pageTitle = Ui.Label("Overview", false, 17f, true);
+            pageTitle.Margin = new Padding(2, 0, 0, 12);
+            pageHost = Column();
+
+            settingsForm = new SettingsForm(settings, tablets);
+            settingsForm.SendFrames = () => SendPages(tablets.Where(t => t.Role == "photos").ToList());
+            settingsForm.SendAll = () => SendPages(tablets.Where(t => t.Role == "photos" || t.Role == "tracker").ToList());
+            settingsForm.TakePage(3); // Flight Tracker: its buttons are on each tracker's own page
+            frameOptions = Ui.Stack(Ui.Label("PHOTO FRAME OPTIONS", true, 8f, true), settingsForm.TakePage(2));
+            settingsForm.Embed();
+            settingsForm.UpdateNow = () => CheckForUpdate(true);
+            settingsForm.AlbumLink = SetAlbum;
+            settingsForm.PhotoSettingsSaved = () => TryWriteSyncFiles();
+            settingsForm.ScheduleSaved = ScheduleSaved;
+            settingsForm.Restart = () => { exiting = true; Updater.Relaunch(); Close(); };
+            settingsTabs = Ui.Row();
+            settingsTabs.Margin = new Padding(0, 0, 0, 6);
+            var names = settingsForm.PageTitles;
+            for (int i = 0; i < names.Length; i++) { int index = i; settingsTabs.Controls.Add(Ui.Button(names[i], () => ShowSettingsPage(index))); }
+            settingsPage = Column();
+            var settingsCard = Ui.Stack(settingsForm);
+            settingsForm.BackColor = Ui.Card;
+            settingsPage.Controls.AddRange(new Control[] { settingsTabs, settingsCard });
+            settingsForm.Show();
+            ShowSettingsPage(0);
+
+            var body = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(22, 18, 18, 16) };
+            body.Controls.AddRange(new Control[] { pageTitle, pageHost });
             Controls.Add(body);
+            Controls.Add(side);
             BuildCards();
 
             trayStatus = new ToolStripMenuItem("Checking...") { Enabled = false };
@@ -164,6 +201,7 @@ namespace FireTabletManager
             syncHead.Text = "\u25CF " + v.Head;
             syncHead.ForeColor = Ui.ColorOf(v.Light);
             syncDetail.Text = v.Detail;
+            syncOverview.Text = "\u25CF " + v.Head; syncOverview.ForeColor = Ui.ColorOf(v.Light);
             var missing = new List<string>();
             if (!Sync.HasAlbum) missing.Add("the iCloud album link");
             if (Sync.NodePath() == null) missing.Add("Node.js");
@@ -187,9 +225,27 @@ namespace FireTabletManager
             syncNow.Enabled = traySync.Enabled = false;
             log.Clear();
             await CheckSync();
-            await Task.Run(() => Sync.Run(line => BeginInvoke(new Action(() => log.AppendText(line + "\r\n")))));
+            SetProgress(0, "Starting");
+            await Task.Run(() => Sync.Run(line => BeginInvoke(new Action(() =>
+            {
+                int percent; string step;
+                if (Progress.Read(line, out percent, out step)) SetProgress(percent, step);
+                else log.AppendText(line + "\r\n");
+            }))));
             syncing = false;
+            var done = Sync.ReadManual();
+            if (done != null && done.Code == 0)
+                foreach (var t in tablets.Where(t => t.Role == "photos").ToList()) { var frame = t; try { await Task.Run(() => Fully.Json(frame, "loadStartUrl", null)); } catch (Exception) { /* it reloads itself at 4 AM */ } }
+            syncBar.Visible = syncBarMini.Visible = syncStep.Visible = syncStepMini.Visible = false;
             await CheckSync();
+        }
+
+        void SetProgress(int percent, string step)
+        {
+            syncBar.Visible = syncBarMini.Visible = syncStep.Visible = syncStepMini.Visible = true;
+            syncBar.Value = syncBarMini.Value = percent;
+            syncStep.Text = syncStepMini.Text = percent + "%  \u00B7  " + step;
+            tray.Text = "Photo sync: " + percent + "%";
         }
 
         async void SetAlbum()
@@ -233,15 +289,25 @@ namespace FireTabletManager
         }
 
         // ---- tablets ----
+        static FlowLayoutPanel Column() { return new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Margin = new Padding(0) }; }
+
+        // Tabs: Overview, then one per tablet. A photo frame's tab also holds the photo sync; a tracker's tab holds its page.
         void BuildCards()
         {
-            tabletList.Controls.Clear();
+            tabStrip.Controls.Clear();
+            pageHost.Controls.Clear();
             cards.Clear();
+            var brand = Ui.Label("KrabbzDev", true, 8f, true); brand.Margin = new Padding(4, 0, 0, 0);
+            var product = Ui.Label("FireTabletMonitor", false, 12f, true); product.Margin = new Padding(4, 0, 0, 14);
+            overviewTab = Ui.Nav("Overview", Art.Glyph("home", Ui.Ink), () => ShowTab(""));
+            var tabletsHead = Ui.Label("TABLETS", true, 8f, true); tabletsHead.Margin = new Padding(4, 12, 0, 6);
+            tabStrip.Controls.AddRange(new Control[] { brand, product, overviewTab, tabletsHead });
+            var tiles = new FlowLayoutPanel { AutoSize = true, MinimumSize = new Size(720, 0), MaximumSize = new Size(720, 0), WrapContents = true, Margin = new Padding(0) };
             foreach (var t in tablets)
             {
-                var card = new CardView { Tablet = t, Head = Ui.Label("Checking...", false, 11f, true), Detail = Ui.Label("", true), Message = Ui.Label("", true),
+                var card = new CardView { Tablet = t, Head = Ui.Chip("Checking..."), Detail = Ui.Label("", true), Message = Ui.Label("", true),
                     Shot = new PictureBox { Width = 480, Height = 300, SizeMode = PictureBoxSizeMode.Zoom, Visible = false } };
-                card.LogIn = Ui.Button("Log in", "key", () => { if (Dialogs.LogIn(this, card.Tablet)) { var ignored = Refresh(card); } }, true);
+                card.LogIn = Ui.Button("Log in", "key", () => { if (Dialogs.LogIn(this, card.Tablet)) RefreshTablets(); }, true);
                 card.LogIn.Visible = false;
                 var buttons = Ui.Row(card.LogIn,
                     Command(card, "Screen dark", "moon", "startScreensaver"), Command(card, "Wake", "sun", "stopScreensaver"), Command(card, "Reload page", "reload", "loadStartUrl"),
@@ -254,15 +320,128 @@ namespace FireTabletManager
                         Ui.Item("Restart kiosk", async () => await SendCommand(card, "Restart kiosk", "restartApp")),
                         Ui.Item("Edit", () => { if (Dialogs.EditTablet(this, card.Tablet, tablets)) TabletsChanged(); }),
                         Ui.Item("Remove", () => { if (Ui.Confirm(this, "Remove " + card.Tablet.Name + " from this app? The tablet itself is not changed.")) { tablets.Remove(card.Tablet); TabletsChanged(); } })));
-                var name = Ui.Label(t.Name, false, 13f, true);
                 card.Kind = Ui.Label(KindText(t), true);
                 var badge = new PictureBox { Image = Art.Badge(t.Role), Size = new Size(48, 48), Margin = new Padding(0, 0, 12, 6) };
-                var titles = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Margin = new Padding(0) };
-                titles.Controls.AddRange(new Control[] { name, card.Kind });
-                tabletList.Controls.Add(Ui.Stack(Ui.Row(badge, titles), card.Head, card.Detail, buttons, card.Message, card.Shot));
+                var titles = Column();
+                titles.Controls.AddRange(new Control[] { card.Kind, card.Head });
+                card.Page = Column();
+                card.Page.Controls.Add(Ui.Stack(Ui.Row(badge, titles), card.Detail, buttons, card.Message, card.Shot));
+                if (t.Role == "tracker") card.Page.Controls.Add(TrackerCard(t));
+                pageHost.Controls.Add(card.Page);
+
+                string id = t.Id;
+                card.Tab = Ui.Nav(t.Name, Art.Dot(Ui.ColorOf(Light.None)), () => ShowTab(id));
+                tabStrip.Controls.Add(card.Tab);
+
+                // The tablet's tile on Overview.
+                card.TileHead = Ui.Chip("Checking...");
+                card.TileDetail = Ui.Label("", true); card.TileDetail.MaximumSize = new Size(300, 0);
+                var tileName = Ui.Label(t.Name, false, 12f, true); tileName.MaximumSize = new Size(230, 0);
+                var tileKind = Ui.Label(TabletOption.All[TabletOption.IndexOf(t.Role)].Name, true); tileKind.MaximumSize = new Size(230, 0);
+                var tileTitles = Column();
+                tileTitles.Controls.AddRange(new Control[] { tileName, tileKind });
+                var tileBadge = new PictureBox { Image = Art.Badge(t.Role), Size = new Size(48, 48), Margin = new Padding(0, 0, 12, 8) };
+                var tileTop = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0) };
+                tileTop.Controls.AddRange(new Control[] { tileBadge, tileTitles });
+                var tile = new CardPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Ui.Card, Padding = new Padding(18, 16, 14, 12),
+                    Margin = new Padding(0, 0, 14, 14), MinimumSize = new Size(343, 0), MaximumSize = new Size(343, 0) };
+                tile.Controls.AddRange(new Control[] { tileTop, card.TileHead, card.TileDetail, Ui.Button("Open", () => ShowTab(id), true) });
+                tiles.Controls.Add(tile);
                 cards.Add(card);
             }
+            tabStrip.Controls.Add(Ui.Nav("Add tablet", Art.Glyph("plus", Ui.Mute), AddTablet));
+            tabStrip.Controls.Add(Ui.Nav("Scan network", Art.Glyph("search", Ui.Mute), () => { if (Dialogs.Scan(this, tablets)) TabletsChanged(); }));
+
+            var firstFrame = tablets.FirstOrDefault(t => t.Role == "photos");
+            var syncRow = new List<Control> { Ui.Button("Sync now", "sync", SyncNow) };
+            if (firstFrame != null) syncRow.Add(Ui.Button("Open " + firstFrame.Name, () => ShowTab(firstFrame.Id)));
+            overviewPage = Column();
+            if (tablets.Count == 0) overviewPage.Controls.Add(Ui.Stack(Ui.Label("No tablets yet", false, 12f, true), Ui.Label("Use Add tablet or Scan network on the left.", true)));
+            overviewPage.Controls.Add(tiles);
+            if (firstFrame != null) overviewPage.Controls.Add(Ui.Stack(Ui.Label("PHOTO SYNC", true, 8f, true), syncOverview, syncBarMini, syncStepMini, Ui.Row(syncRow.ToArray())));
+            else { overviewPage.Controls.Add(syncCard); overviewPage.Controls.Add(frameOptions); } // no photo frame tab to hold them
+            pageHost.Controls.Add(overviewPage);
+            pageHost.Controls.Add(settingsPage);
+            ShowTab(currentTab);
             TrayTablets();
+        }
+
+        void ShowTab(string id)
+        {
+            var shown = cards.FirstOrDefault(c => c.Tablet.Id == id);
+            bool inSettings = shown == null && id == "settings";
+            currentTab = shown != null ? id : inSettings ? "settings" : "";
+            pageTitle.Text = shown != null ? shown.Tablet.Name : inSettings ? "Settings" : "Overview";
+            overviewPage.Visible = shown == null && !inSettings;
+            settingsPage.Visible = inSettings;
+            Mark(overviewTab, shown == null && !inSettings);
+            Mark(settingsTab, inSettings);
+            foreach (var card in cards) { card.Page.Visible = card == shown; Mark(card.Tab, card == shown); }
+            if (shown != null && shown.Tablet.Role == "photos" && syncCard.Parent != shown.Page) { shown.Page.Controls.Add(syncCard); shown.Page.Controls.Add(frameOptions); }
+        }
+
+        void ShowSettingsPage(int index)
+        {
+            settingsForm.ShowPage(index);
+            for (int i = 0; i < settingsTabs.Controls.Count; i++) Mark((RoundButton)settingsTabs.Controls[i], i == index);
+        }
+
+        async Task<string> ScheduleSaved()
+        {
+            SyncJudge.StaleHours = settings.LongestGapHours() + 2;
+            var job = await Task.Run(() => Sync.ReadJob());
+            if (!job.Exists) return "Saved. It is used when you set up the sync job on this PC (More > Set up nightly sync).";
+            bool ok = await Task.Run(() => Sync.SetUpNightly(settings));
+            await CheckSync();
+            return ok ? "Saved. The sync now runs " + settings.ScheduleText() + "." : "Saved here, but Windows did not change the job. The old schedule still runs.";
+        }
+
+        static void Mark(RoundButton tab, bool selected)
+        {
+            tab.BackColor = selected ? Ui.Blue : Ui.Soft;
+            tab.ForeColor = selected ? Color.White : Ui.Ink;
+            tab.Invalidate();
+        }
+
+        // On a tracker's tab: put this app's tracker page, with the screen hours, on that tablet.
+        Control TrackerCard(Tablet t)
+        {
+            var result = Ui.Label("", true);
+            result.MaximumSize = new Size(660, 0);
+            Button send = null;
+            send = Ui.Button("Send page to " + t.Name, "update", async () =>
+            {
+                if (!Ui.Confirm(this, "Replace the tracker page on " + t.Name + " (" + t.Ip + ") and reload it?")) return;
+                send.Enabled = false; result.Text = "Sending...";
+                try { result.Text = await SendPages(new List<Tablet> { t }); }
+                catch (Exception e) { result.Text = e.Message; }
+                send.Enabled = true;
+            });
+            var note = Ui.Label("Sends this app's tracker page with your screen hours. Needs Node.js on this PC, and a Raspberry Pi ADS-B receiver or an online ADS-B key.", true);
+            note.MaximumSize = new Size(660, 0);
+            return Ui.Stack(Ui.Label("TRACKER PAGE", true, 8f, true), note,
+                Ui.Row(send, Ui.Button("Screen hours", "moon", () => OpenSettings(SettingsForm.ScreensPage)),
+                    Ui.Button("Get an online ADS-B key", () => SettingsForm.Open("https://flyitalyadsb.com/data/api/")),
+                    Ui.Button("Tracker guide", () => SettingsForm.Open(Updater.ProjectPage + "/tree/main/flight-tracker"))), result);
+        }
+
+        // Puts the current page and settings on each tablet and reloads it. Returns what happened, one line per tablet.
+        async Task<string> SendPages(List<Tablet> to)
+        {
+            if (to.Count == 0) return "Saved. There is no tablet of that kind to send to.";
+            if (!TryWriteSyncFiles()) return "Could not write the files on this PC.";
+            var lines = new List<string>();
+            foreach (var t in to)
+            {
+                try
+                {
+                    await Task.Run(() => Sync.SendTracker(t));
+                    await Task.Run(() => Fully.Json(t, "loadStartUrl", null));
+                    lines.Add(t.Name + ": sent and reloaded.");
+                }
+                catch (Exception e) { lines.Add(t.Name + ": " + e.Message); }
+            }
+            return string.Join("\r\n", lines.ToArray());
         }
 
         // The tablets and their state, at the top of the right-click menu.
@@ -274,7 +453,7 @@ namespace FireTabletManager
             trayMenu.Items.Insert(at++, new ToolStripMenuItem("Tablets") { Enabled = false, Tag = "tablet", Font = new Font(trayMenu.Font, FontStyle.Bold) });
             foreach (var card in cards)
             {
-                card.TrayItem = new ToolStripMenuItem(card.Tablet.Name + " \u00B7 Checking", Art.Dot(Ui.ColorOf(Light.None)), (s, e) => Reveal()) { Tag = "tablet" };
+                card.TrayItem = new ToolStripMenuItem(card.Tablet.Name + " \u00B7 Checking", Art.Dot(Ui.ColorOf(Light.None)), (s, e) => { Reveal(); ShowTab(card.Tablet.Id); }) { Tag = "tablet" };
                 trayMenu.Items.Insert(at++, card.TrayItem);
             }
             trayMenu.Items.Insert(at, new ToolStripSeparator { Tag = "tablet" });
@@ -282,9 +461,12 @@ namespace FireTabletManager
 
         static void TrayState(CardView card, Light light, string state)
         {
+            var dot = Art.Dot(Ui.ColorOf(light));
+            card.Tab.Glyph = dot; card.Tab.Invalidate();
+            card.TileHead.Text = "\u25CF " + state; card.TileHead.ForeColor = Ui.ColorOf(light);
             if (card.TrayItem == null) return;
             card.TrayItem.Text = card.Tablet.Name + " \u00B7 " + state;
-            card.TrayItem.Image = Art.Dot(Ui.ColorOf(light));
+            card.TrayItem.Image = dot;
         }
 
         void AddTablet()
@@ -356,7 +538,7 @@ namespace FireTabletManager
             {
                 var info = await Task.Run(() => Fully.Json(card.Tablet, "getDeviceInfo", null));
                 card.Head.Text = "\u25CF Online"; card.Head.ForeColor = Ui.ColorOf(Light.Ok);
-                card.Detail.Text = Fully.Describe(info);
+                card.Detail.Text = card.TileDetail.Text = Fully.Describe(info);
                 string model = Fully.TabletType(info);
                 if (model != null && model != card.Tablet.Model)
                 {
@@ -372,7 +554,7 @@ namespace FireTabletManager
                 bool login = Fully.NeedsLogin(e.Message);
                 card.Head.Text = login ? "\u25CF Needs the password" : "\u25CF Not responding";
                 card.Head.ForeColor = Ui.ColorOf(login ? Light.Busy : Light.Bad);
-                card.Detail.Text = login ? "Press Log in and type the tablet's Remote Admin password." : e.Message;
+                card.Detail.Text = card.TileDetail.Text = login ? "Press Log in and type the tablet's Remote Admin password." : e.Message;
                 card.LogIn.Visible = login;
                 TrayState(card, login ? Light.Busy : Light.Bad, login ? "Needs the password" : "Offline");
             }
@@ -384,24 +566,9 @@ namespace FireTabletManager
 
         void OpenSettings(int page)
         {
-            using (var f = new SettingsForm(settings, tablets))
-            {
-                f.ShowPage(page);
-                f.UpdateNow = () => CheckForUpdate(true);
-                f.AlbumLink = SetAlbum;
-                f.PhotoSettingsSaved = () => TryWriteSyncFiles();
-                f.ScheduleSaved = async () =>
-                {
-                    SyncJudge.StaleHours = settings.LongestGapHours() + 2;
-                    var job = await Task.Run(() => Sync.ReadJob());
-                    if (!job.Exists) return "Saved. It is used when you set up the sync job on this PC (More > Set up nightly sync).";
-                    bool ok = await Task.Run(() => Sync.SetUpNightly(settings));
-                    await CheckSync();
-                    return ok ? "Saved. The sync now runs " + settings.ScheduleText() + "." : "Saved here, but Windows did not change the job. The old schedule still runs.";
-                };
-                f.ShowDialog(Visible ? this : null);
-                if (f.RestartWanted) { exiting = true; Updater.Relaunch(); Close(); }
-            }
+            Reveal();
+            ShowTab("settings");
+            ShowSettingsPage(page);
         }
 
         async void AllTablets(string cmd, string what)

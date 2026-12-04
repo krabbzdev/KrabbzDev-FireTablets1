@@ -21,7 +21,7 @@ The code was copied without its earlier git history, which stays in the two orig
 
 | Part | Runs on |
 |---|---|
-| Photo frame page | Living Room Fire Max 11 (10.3.40.146), Fully Kiosk, from `/sdcard/photoframe` |
+| Photo frame page | Living Room Fire HD 10 (2019, as the tablet reports; earlier notes said Fire Max 11) (10.3.40.146), Fully Kiosk, from `/sdcard/photoframe` |
 | Nightly photo sync | Always-on Windows PC, `C:\PhotoFrameSync`, 3 AM |
 | Plane tracker | Office Fire HD 10 (10.3.40.150), Fully Kiosk |
 
@@ -40,7 +40,7 @@ Cost, from [Fully's docs](https://www.fully-kiosk.com/docs/en/management/fully-c
 ## Recommended wall mount (Fire HD 10)
 [Fire HD 10 (Gen 9 / 2019) Tablet Wall Mount](https://makerworld.com/en/models/684985-fire-hd-10-gen-9-2019-tablet-wall-mount) on MakerWorld (3D print, CC BY-NC-SA 4.0).
 
-It is made for the **9th gen (2019)** HD 10. The Office tablet is a **7th gen (2017)**: published body size is the same, but it charges by Micro USB instead of USB-C, so check the cable cut-out. Not test-printed. It does not fit the Fire Max 11.
+It is made for the **9th gen (2019)** HD 10. The Office tablet is a **7th gen (2017)**: published body size is the same, but it charges by Micro USB instead of USB-C, so check the cable cut-out. Not test-printed. The Living Room tablet reports itself as the 2019 HD 10, the model this mount is made for.
 
 ## How to start
 - **Manager app:** see [native-app/README.md](native-app/README.md).

@@ -83,7 +83,7 @@ namespace FireTabletManager
             {
                 if (text == null) return;
                 string clean = Album.HideLinks(text);
-                lock (log) { log.AppendLine(clean); }
+                if (!clean.StartsWith("@progress ")) lock (log) { log.AppendLine(clean); }
                 line(clean);
             };
             int code = -1;
@@ -117,12 +117,13 @@ namespace FireTabletManager
         }
 
         // Sends the tracker page and its settings to a tracker tablet, with the same Node.js sender (and firewall rule) as the photos.
+        // Sends the page and its settings to one tablet: a tracker's page, or a photo frame's page (no photos, so it is quick).
         public static string SendTracker(Tablet t)
         {
             string node = NodePath();
             if (node == null) throw new Exception("Node.js is not installed on this PC. Use Install Node.js.");
             if (!Store.IsHomeAddress(t.Ip)) throw new Exception("That is not a home network address.");
-            var start = new ProcessStartInfo(node, "send-tracker.js " + t.Ip + " " + System.Text.RegularExpressions.Regex.Replace(t.Id, "[^a-z0-9-]", ""))
+            var start = new ProcessStartInfo(node, "send-tracker.js " + (t.Role == "photos" ? "frame " : "") + t.Ip + " " + System.Text.RegularExpressions.Regex.Replace(t.Id, "[^a-z0-9-]", ""))
             {
                 WorkingDirectory = Folder, UseShellExecute = false, CreateNoWindow = true,
                 RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8

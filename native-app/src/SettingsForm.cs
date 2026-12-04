@@ -16,6 +16,32 @@ namespace FireTabletManager
         public Func<System.Threading.Tasks.Task<string>> ScheduleSaved = null; // re-registers the job; returns what to tell the person
         readonly List<Tablet> tablets;
         public bool RestartWanted;
+        public Func<System.Threading.Tasks.Task<string>> SendFrames = null;  // push page and settings to the photo frames now
+        public Func<System.Threading.Tasks.Task<string>> SendAll = null;     // the same for every tablet
+        public Action Restart = null;   // set when shown inside the main window
+        bool embedded;
+        public string[] PageTitles { get { return tabs.Select(t => t.Text).ToArray(); } }
+
+        // Hands a page to the main window, to show on a tablet's own page. Take the higher index first.
+        public Control TakePage(int index)
+        {
+            var page = (FlowLayoutPanel)pages[index];
+            host.Controls.Remove(page); list.Controls.Remove(tabs[index]);
+            pages.RemoveAt(index); tabs.RemoveAt(index);
+            page.Controls.RemoveAt(0); // its title: the card it goes on has one
+            page.Dock = DockStyle.None; page.AutoScroll = false; page.AutoSize = true; page.Padding = new Padding(0); page.Margin = new Padding(0); page.Visible = true;
+            return page;
+        }
+
+        // Shown as a page of the main window: no frame, and the main window lists the pages.
+        public void Embed()
+        {
+            embedded = true;
+            TopLevel = false; FormBorderStyle = FormBorderStyle.None; list.Visible = false;
+            Size = new Size(664, 470);
+            foreach (var page in pages) page.Padding = new Padding(2, 6, 0, 0);
+        }
+
 
         readonly AppSettings settings;
         readonly Panel host = new Panel { Dock = DockStyle.Fill };
@@ -113,7 +139,7 @@ namespace FireTabletManager
             var look = Choice(new[] { "Follow Windows", "Light", "Dark" }, Array.IndexOf(looks, settings.Appearance), i =>
             {
                 settings.Appearance = looks[i]; Save();
-                if (Ui.Confirm(this, "Restart the app now to use it?")) { RestartWanted = true; Close(); }
+                if (Ui.Confirm(this, "Restart the app now to use it?")) { RestartWanted = true; if (Restart != null) Restart(); else Close(); }
             });
             var every = new[] { 1, 24, 168 };
             var often = Choice(new[] { "Hourly check", "Daily check", "Weekly check" }, Array.IndexOf(every, settings.CheckHours), i => { settings.CheckHours = every[i]; Save(); });
@@ -133,7 +159,7 @@ namespace FireTabletManager
                 Switch("Open the window at sign-in (off: start in the tray only)", settings.OpenAtSignIn, on => settings.OpenAtSignIn = on),
                 Switch("Show a notification when the photo sync fails", settings.NotifyOnFail, on => settings.NotifyOnFail = on),
                 Switch("Install updates automatically", settings.AutoUpdate, on => settings.AutoUpdate = on),
-                Ui.Row(Ui.Label("How often"), often, Ui.Button("Update now", () => { Close(); UpdateNow(); }, true)),
+                Ui.Row(Ui.Label("How often"), often, Ui.Button("Update now", () => { if (!embedded) Close(); UpdateNow(); }, true)),
                 Ui.Label("Update key", false, 9f, true), keyState, Ui.Row(key, saveKey, removeKey));
         }
 
@@ -156,11 +182,14 @@ namespace FireTabletManager
                 Ui.Row(Ui.Label("Screens off at"), from, Ui.Label("on again at"), until),
                 Ui.Row(Ui.Label("After a touch, off again after"), again),
                 Wrap("Pick the same hour twice to leave the screens on."),
-                Ui.Button("Save", () =>
+                Ui.Button("Save and send to tablets", async () =>
                 {
                     settings.DarkFrom = from.SelectedIndex; settings.DarkUntil = until.SelectedIndex; settings.DarkAgainSeconds = waits[again.SelectedIndex];
                     Save(); PhotoSettingsSaved();
-                    saved.Text = "Saved on this PC. Photo frames get it at the next sync (press Sync now, then Reload page). Tracker tablets get it with Send to tablet on the Flight Tracker page.";
+                    saved.Text = "Saved on this PC.";
+                    if (SendAll == null) return;
+                    saved.Text = "Saved. Sending...";
+                    try { saved.Text = await SendAll(); } catch (Exception e) { saved.Text = e.Message; }
                 }, true),
                 saved);
         }
@@ -168,6 +197,9 @@ namespace FireTabletManager
         void PhotoFrame()
         {
             var seconds = new NumericUpDown { Minimum = 5, Maximum = 3600, Value = settings.PhotoSeconds, Width = 80 };
+            var labels = new CheckBox { Text = "Show descriptions (place, date and caption)", AutoSize = true, Checked = !settings.HideLabels, Margin = new Padding(0, 0, 0, 6) };
+            var timer = new CheckBox { Text = "Show the countdown timer", AutoSize = true, Checked = !settings.HideTimer, Margin = new Padding(0, 0, 0, 6) };
+            var transitions = new CheckBox { Text = "Use transitions (slides, zooms, wipe, spin). Off: a plain fade", AutoSize = true, Checked = !settings.NoTransitions, Margin = new Padding(0, 0, 0, 8) };
             var saved = Wrap("");
             var hourNames = new string[24];
             for (int i = 0; i < 24; i++) hourNames[i] = new DateTime(2000, 1, 1, i, 0, 0).ToString("h tt");
@@ -200,7 +232,16 @@ namespace FireTabletManager
                 saveSchedule, scheduleNote,
                 Ui.Label("Slideshow", false, 10f, true),
                 Ui.Row(Ui.Label("Seconds per photo"), seconds),
-                Ui.Row(Ui.Button("Save", () => { settings.PhotoSeconds = (int)seconds.Value; Save(); PhotoSettingsSaved(); saved.Text = "Saved. It applies at the next sync."; }, true),
+                labels, timer, transitions,
+                Ui.Row(Ui.Button("Save and send to tablet", async () =>
+                    {
+                        settings.PhotoSeconds = (int)seconds.Value; settings.HideLabels = !labels.Checked; settings.HideTimer = !timer.Checked; settings.NoTransitions = !transitions.Checked;
+                        Save(); PhotoSettingsSaved();
+                        saved.Text = "Saved. It applies at the next sync.";
+                        if (SendFrames == null) return;
+                        saved.Text = "Saved. Sending...";
+                        try { saved.Text = await SendFrames(); } catch (Exception e) { saved.Text = e.Message; }
+                    }, true),
                     Ui.Button("iCloud album link", () => AlbumLink())),
                 saved);
         }

@@ -88,6 +88,7 @@ namespace FireTabletManager
                         g.DrawLines(pen, new[] { P(6.5f, 8), P(14.5f, 8), P(14.5f, 11) });
                         g.DrawLine(pen, 11.5f, 8, 11.5f, 10.5f);
                     }
+                    else if (name == "home") { g.DrawLines(pen, new[] { P(2, 8), P(8, 2.5f), P(14, 8) }); g.DrawLines(pen, new[] { P(4, 7.5f), P(4, 13.5f), P(12, 13.5f), P(12, 7.5f) }); }
                     else if (name == "plus") { g.DrawLine(pen, 8, 3, 8, 13); g.DrawLine(pen, 3, 8, 13, 8); }
                     else if (name == "search") { g.DrawEllipse(pen, 2, 2, 8, 8); g.DrawLine(pen, 9.5f, 9.5f, 14, 14); }
                     else if (name == "update") { g.DrawLine(pen, 8, 2, 8, 10); g.DrawLines(pen, new[] { P(4.5f, 7), P(8, 10.5f), P(11.5f, 7) }); g.DrawLine(pen, 3, 14, 13, 14); }

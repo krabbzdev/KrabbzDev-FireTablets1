@@ -132,6 +132,16 @@ namespace FireTabletManager
                 Font = new Font("Segoe UI", size, bold ? FontStyle.Bold : FontStyle.Regular), Margin = new Padding(0, 0, 6, 6) };
         }
 
+        // A status pill: colored text on a tint of the same color. Set ForeColor to change it.
+        public static Label Chip(string text) { return new Chip { Text = text, AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Bold), Padding = new Padding(10, 4, 10, 4), Margin = new Padding(0, 2, 6, 8), ForeColor = ColorOf(Light.None) }; }
+
+        public static RoundButton Nav(string text, Bitmap glyph, Action click)
+        {
+            var b = (RoundButton)Button(text, click);
+            b.Glyph = glyph; b.AutoSize = false; b.Size = new Size(184, 36); b.TextAlign = ContentAlignment.MiddleLeft; b.Margin = new Padding(0, 0, 0, 4);
+            return b;
+        }
+
         public static TextBox Box(int width)
         {
             return new TextBox { Width = width, BackColor = Soft, ForeColor = Ink, BorderStyle = BorderStyle.FixedSingle, Margin = new Padding(0, 2, 6, 6) };
@@ -226,6 +236,39 @@ namespace FireTabletManager
             }
             TextRenderer.DrawText(g, Text, Font, area, Enabled ? ForeColor : Ui.Mute,
                 TextAlign == ContentAlignment.MiddleLeft ? TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.LeftAndRightPadding : TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        }
+    }
+
+    public class Chip : Label
+    {
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.Clear(Parent != null ? Parent.BackColor : Ui.Card);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var path = Ui.Rounded(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), (Height - 1.5f) / 2))
+            using (var fill = new SolidBrush(Color.FromArgb(Ui.Dark ? 48 : 30, ForeColor))) g.FillPath(fill, path);
+            TextRenderer.DrawText(g, Text, Font, ClientRectangle, ForeColor, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        }
+        protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); Invalidate(); }
+        protected override void OnForeColorChanged(EventArgs e) { base.OnForeColorChanged(e); Invalidate(); }
+    }
+
+    // A slim rounded progress bar, 0 to 100.
+    public class Bar : Control
+    {
+        int value;
+        public int Value { get { return value; } set { this.value = Math.Max(0, Math.Min(100, value)); Invalidate(); } }
+        public Bar() { Size = new Size(640, 10); Margin = new Padding(0, 2, 0, 8); SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true); }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.Clear(Parent != null ? Parent.BackColor : Ui.Card);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var track = new SolidBrush(Ui.Soft)) using (var path = Ui.Rounded(new RectangleF(0, 0, Width - 1, Height - 1), (Height - 1) / 2f)) g.FillPath(track, path);
+            float w = Math.Max(Height, (Width - 1) * value / 100f);
+            using (var fill = new LinearGradientBrush(new RectangleF(0, 0, Width, Height), Ui.Blue, Ui.Sky, 0f))
+            using (var path = Ui.Rounded(new RectangleF(0, 0, w, Height - 1), (Height - 1) / 2f)) g.FillPath(fill, path);
         }
     }
 }

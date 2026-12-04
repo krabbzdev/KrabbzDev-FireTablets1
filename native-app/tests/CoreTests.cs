@@ -42,6 +42,8 @@ static class CoreTests
 
         Check(Album.IsValid("https://www.icloud.com/sharedalbum/#B0FAKEFAKEFAKE") && !Album.IsValid("https://example.com/#B0FAKEFAKEFAKE") && !Album.IsValid("hello"), "album link check");
         Check(Album.IsValid("https://www.icloud.com/sharedalbum/#D2FAKEfake-FAKE_fake0123456789"), "long album link");
+        int pct; string step;
+        Check(Progress.Read("@progress 42 Downloading photo 90 of 228", out pct, out step) && pct == 42 && step == "Downloading photo 90 of 228" && !Progress.Read("Done.", out pct, out step), "progress line");
         var sched = new AppSettings(); sched.Clean();
         Check(sched.TriggerScript() == "New-ScheduledTaskTrigger -Daily -At '03:00'" && sched.LongestGapHours() == 24, "daily schedule");
         sched.SyncDays = "Fri,Mon,bad';x"; sched.SyncHour = 22; sched.SyncMinute = 30; sched.Clean();
@@ -61,7 +63,7 @@ static class CoreTests
         var fresh = AppSettings.Load(file);
         Check(fresh.AutoUpdate && fresh.NotifyOnFail && fresh.DarkFrom == 21 && fresh.DarkUntil == 8 && fresh.PhotoSeconds == 30, "default settings");
         fresh.DarkFrom = 23; fresh.DarkUntil = 6; fresh.PhotoSeconds = 45; fresh.Save(file);
-        Check(AppSettings.Load(file).FrameJson() == "{\"offStart\":23,\"offEnd\":6,\"seconds\":45,\"darkAgain\":60}", "settings saved and read back");
+        Check(AppSettings.Load(file).FrameJson() == "{\"offStart\":23,\"offEnd\":6,\"seconds\":45,\"darkAgain\":60,\"labels\":true,\"timer\":true,\"transitions\":true}", "settings saved and read back");
         Check(AppSettings.Load(file).TrackerScript() == "window.TRACKER_LOCAL = {\"offStart\":23,\"offEnd\":6,\"darkAgain\":60};\n", "tracker settings script");
         File.WriteAllText(file, "{\"DarkFrom\":99,\"PhotoSeconds\":0,\"Appearance\":\"pink\"}");
         var odd = AppSettings.Load(file);

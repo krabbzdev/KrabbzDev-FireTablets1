@@ -31,13 +31,17 @@ function frameSettings(dir) {
     if (ok(s.offStart, 0, 23) && ok(s.offEnd, 0, 23)) { out.offStart = s.offStart; out.offEnd = s.offEnd; }
     if (ok(s.seconds, 5, 3600)) { out.seconds = s.seconds; }
     if (ok(s.darkAgain, 10, 3600)) { out.darkAgain = s.darkAgain; }
+    ['labels', 'timer', 'transitions'].forEach(function (k) { if (typeof s[k] === 'boolean') { out[k] = s[k]; } });
   } catch (e) { /* no file: defaults */ }
   return out;
 }
 
 // Download each photo; the ones that fail (Apple sometimes answers 401) get fresh links and another go, up to 3 rounds.
 // want = [{ guid, checksum }]; returns { got: { guid: Buffer }, failed: [{ guid, why }] }.
-async function download(host, token, want, delayMs) {
+// Lines starting with @progress are for the app's progress bar: percent, then what is happening.
+function progress(pct, text) { console.log('@progress ' + Math.round(pct) + ' ' + text); }
+
+async function download(host, token, want, delayMs, onPhoto) {
   var got = {}, left = want, why = {};
   for (var round = 1; round <= 3 && left.length; round++) {
     if (round > 1) {
@@ -56,6 +60,7 @@ async function download(host, token, want, delayMs) {
         var r = await fetch(loc.scheme + '://' + loc.hosts[0] + it.url_path);
         if (!r.ok) { throw new Error('HTTP ' + r.status); }
         got[left[i].guid] = Buffer.from(await r.arrayBuffer());
+        if (onPhoto) { onPhoto(Object.keys(got).length, want.length); }
       } catch (e) { why[left[i].guid] = e.message; again.push(left[i]); }
     }
     left = again;
@@ -208,6 +213,7 @@ async function main() {
   if (!input) { console.error('Give the shared album link: node sync.js <url>'); process.exit(1); }
   var token = tokenOf(input), host = hostOf(token);
 
+  progress(2, 'Reading the album');
   var stream = await post(host, token, 'webstream', { streamCtag: null });
   host = stream.host;
   var photos = stream.data.photos || [], wanted = {}, guids = [];
@@ -215,7 +221,8 @@ async function main() {
   photos.forEach(function (p) { var c = pick(p); if (c) { wanted[p.photoGuid] = c; guids.push(p.photoGuid); meta[p.photoGuid] = { d: p.dateCreated || '', c: p.caption || '' }; } });
   if (!guids.length) { console.error('No photos found in that album.'); process.exit(1); }
 
-  var result = await download(host, token, guids.map(function (g) { return { guid: g, checksum: wanted[g] }; }));
+  var result = await download(host, token, guids.map(function (g) { return { guid: g, checksum: wanted[g] }; }), undefined,
+    function (n, total) { progress(5 + 75 * n / total, 'Downloading photo ' + n + ' of ' + total); });
   var files = [], names = []; // everything stays in memory: nothing is written to this PC
   for (var i = 0; i < guids.length; i++) {
     var data = result.got[guids[i]];
@@ -230,16 +237,19 @@ async function main() {
   files.push({ name: 'photos.js', data: Buffer.from('window.PHOTOS = ' + JSON.stringify(names) + ';\nwindow.SETTINGS = ' + JSON.stringify(frameSettings()) + ';\n') });
   files.push({ name: 'frame.html', data: fs.readFileSync(path.join(__dirname, 'worker', 'public', 'frame.html')) });
   console.log(names.length + ' photos downloaded (in memory only)');
+  progress(82, 'Packing ' + names.length + ' photos');
   if (!push_) { return; }
   var archive = zip(files), failed = 0;
   var list = frames();
   for (var f = 0; f < list.length; f++) {
     TABLET = list[f].ip; PW_ID = list[f].id;
     try {
+      progress(85 + 14 * f / list.length, 'Sending to tablet ' + (f + 1) + ' of ' + list.length);
       var where = await push(archive);
       console.log('Done. Photos are on ' + TABLET + ' in ' + where + '. It shows the new ones after its 4 AM reload (or reload the start page).');
     } catch (e) { failed++; console.error(TABLET + ': ' + e.message); }
   }
+  progress(100, 'Finished');
   if (failed) { throw new Error(failed + ' of ' + list.length + ' photo tablet(s) did not get the photos.'); }
 }
 

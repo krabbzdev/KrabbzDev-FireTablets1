@@ -57,6 +57,9 @@ namespace FireTabletManager
         public int DarkUntil { get; set; }          // ...until this one. The same hour twice = never off.
         public int PhotoSeconds { get; set; }
         public int DarkAgainSeconds { get; set; }   // after a touch in the off hours
+        public bool HideLabels { get; set; }        // place, date and caption on each photo
+        public bool HideTimer { get; set; }         // the seconds countdown
+        public bool NoTransitions { get; set; }     // plain fade only
         public int SyncHour { get; set; }           // when the photo sync job runs on this PC
         public int SyncMinute { get; set; }
         public string SyncDays { get; set; }        // "" = every day, else "Mon,Wed,Fri"
@@ -135,7 +138,8 @@ namespace FireTabletManager
         public string FrameJson()
         {
             Clean();
-            return "{\"offStart\":" + DarkFrom + ",\"offEnd\":" + DarkUntil + ",\"seconds\":" + PhotoSeconds + ",\"darkAgain\":" + DarkAgainSeconds + "}";
+            return "{\"offStart\":" + DarkFrom + ",\"offEnd\":" + DarkUntil + ",\"seconds\":" + PhotoSeconds + ",\"darkAgain\":" + DarkAgainSeconds +
+                ",\"labels\":" + (HideLabels ? "false" : "true") + ",\"timer\":" + (HideTimer ? "false" : "true") + ",\"transitions\":" + (NoTransitions ? "false" : "true") + "}";
         }
 
         // What the tracker page reads (tracker-settings.js).
@@ -330,6 +334,19 @@ namespace FireTabletManager
         public int Result;      // 0 ok, 267009 running, 267011 never ran
         public DateTime Last;
         public DateTime Next;
+    }
+
+    public static class Progress
+    {
+        // "@progress 42 Downloading photo 90 of 228" -> 42 and the text. False for any other line.
+        public static bool Read(string line, out int percent, out string text)
+        {
+            percent = 0; text = "";
+            var m = Regex.Match(line ?? "", @"^@progress (\d{1,3}) (.*)$");
+            if (!m.Success) return false;
+            percent = Math.Min(100, int.Parse(m.Groups[1].Value)); text = m.Groups[2].Value;
+            return true;
+        }
     }
 
     public class ManualRun { public DateTime At { get; set; } public int Code { get; set; } public string Log { get; set; } }
