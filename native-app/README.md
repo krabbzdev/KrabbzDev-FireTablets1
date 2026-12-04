@@ -12,7 +12,7 @@ A tray app for the Fire tablets, built like BusyLightz: C#, no installs needed t
 - The card shows the **type of tablet** (for example Fire Max 11) once the tablet answers.
 - **Settings** (also in the tray menu): appearance, start with Windows, notifications, updates, screen hours, seconds per photo, send the tracker page to its tablet.
 - **Screen hours** (Settings > Screens): off at, on at, and how soon the screen goes off again after a touch (default 9 PM, 8 AM, 1 minute). Photo frame: press Sync now, then Reload page. Tracker: Settings > Flight Tracker > Send to tablet.
-- **Updates:** checks this repo's Releases, verifies the download against GitHub's SHA-256 and installs it quietly. **Update now** does it on request. Because the repo is private it needs an update key: a fine-grained GitHub token for this repo only, Contents: read-only, pasted in Settings > General. It is stored encrypted for this Windows user (`%APPDATA%\FireTabletManager\update-key.bin`) and sent only to api.github.com.
+- **Updates:** checks this repo's Releases, verifies the download against GitHub's SHA-256 and installs it quietly. **Update now** does it on request. The repo is public, so this needs no key. If it is ever made private again it needs an update key: a fine-grained GitHub token for this repo only, Contents: read-only, pasted in Settings > General. It is stored encrypted for this Windows user (`%APPDATA%\FireTabletManager\update-key.bin`) and sent only to api.github.com.
 - Tray icon: a tablet on fire, with a dot when something needs attention. Right-click menu: each tablet with its state, Sync now, all screens dark or wake, Settings, Update now, What's new, Send feedback, version.
 - Buy me a coffee: https://buymeacoffee.com/krabbzdev
 

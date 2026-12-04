@@ -160,13 +160,13 @@ namespace FireTabletManager
                 Switch("Show a notification when the photo sync fails", settings.NotifyOnFail, on => settings.NotifyOnFail = on),
                 Switch("Install updates automatically", settings.AutoUpdate, on => settings.AutoUpdate = on),
                 Ui.Row(Ui.Label("How often"), often, Ui.Button("Update now", () => { if (!embedded) Close(); UpdateNow(); }, true)),
-                Ui.Label("Update key", false, 9f, true), keyState, Ui.Row(key, saveKey, removeKey));
+                Ui.Label("Update key (optional)", false, 9f, true), keyState, Ui.Row(key, saveKey, removeKey));
         }
 
         static string KeyState()
         {
             return Updater.HasKey ? "A key is saved on this PC." :
-                "The project is private, so updates need a GitHub key that can only read it (fine-grained token, this repository, Contents: read-only).";
+                "Not needed while the project is public. If it is made private, updates need a GitHub key that can only read it (fine-grained token, this repository, Contents: read-only).";
         }
 
         void Screens()

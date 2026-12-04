@@ -1,57 +1,124 @@
-# KrabbzDev-FireTablets1
+# KrabbzDev-FireTabletMonitor
 
-Two Amazon Fire wall tablets in one project: a photo frame and a plane tracker. Both go dark 9 PM to 8 AM, go dark again 1 minute after a touch in those hours, and the hours are set in the app (Settings > Screens).
+**Turn old Amazon Fire tablets into wall displays, and run them from one Windows app.**
 
-Start with [HANDOFF.md](HANDOFF.md) (2026-12-04): current state, open items and how the owner wants to work.
+Hang a Fire tablet on the wall and it becomes a photo frame that shows your iCloud shared album, or a live flight and weather board. KrabbzDev-FireTabletMonitor sits in the Windows tray, keeps the photos fresh, turns the screens off at night, and tells you when something stops working.
 
-## What is here
-| Folder | What it does | Imported from |
+[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/krabbzdev)
+
+![Overview: a tile for each tablet and the photo sync state](docs/images/overview.png)
+
+*Screenshots show demo tablets.*
+
+## What you can do with it
+
+| Tablet Option | What the tablet shows | What it needs |
 |---|---|---|
-| `photo-frame/` | iCloud shared album slideshow, nightly sync, installer, Tablet Control, paused Cloudflare Worker | `krabbzdev/KrabbzDev-PhotoFrame` @ a0ebd75 |
-| `native-app/` | KrabbzDev-FireTabletMonitor, the Windows tray app (MSI under Releases) | new here |
-| `manager-app/` | Earlier Claude desktop-app version. Retire once `native-app/` is proven | new here |
-| `flight-tracker/` | Weather and live plane map kiosk. Leave it alone unless asked. | `krabbzdev/KrabbzDev-FireTabletProject1` @ d099218 |
+| **Shared iCloud Photo Frame** | A slideshow of an iCloud shared album, with place, date and caption on each photo | This app on a Windows PC, to copy the album to the tablet |
+| **Flight and Weather Tracker** | Weather, a live map of planes nearby, and a big card when one flies overhead | A Raspberry Pi ADS-B receiver on your network, or a free online ADS-B key |
+| **Other** | Any page you already run in Fully Kiosk | Nothing extra |
 
-The code was copied without its earlier git history, which stays in the two original repos.
+More Tablet Options can be added over time.
 
-## Where it runs
-**Shared iCloud Photo Frame needs a helper app on a Windows PC to do the sync.** The tablet cannot fetch the album by itself. The helper is KrabbzDev-FireTabletMonitor: the PC must be on the same network as the tablet, switched on with someone signed in at 3 AM (or it runs when the PC is next on), and have Node.js.
+## What the app does
 
-**Flight and Weather Tracker requires a Raspberry Pi running as an ADS-B receiver** (tar1090 feed) on the same network as the tablet, or a free online ADS-B key (built 2026-12-04, not yet tried with a real key or on the tablet; see `flight-tracker/tracker-adsb.example.js`).
+- **Watches every tablet.** Online or offline, battery, what is on screen, and the type of tablet.
+- **Controls them.** Screen dark, wake, reload, screenshot, restart, and every Fully Kiosk setting.
+- **Syncs the photos.** On a schedule you choose, with a progress bar and a tray warning if a sync fails or stops running.
+- **Turns screens off at night.** Off at 9 PM, on at 8 AM by default. Touch a dark screen and it goes dark again after a minute.
+- **Lives in the tray.** Right-click for each tablet's state, Sync now, all screens dark or awake, and updates.
+- **Updates itself** from this project's Releases.
 
-| Part | Runs on |
+### A page for each tablet
+
+A photo frame's page holds its controls, the photo sync, the sync schedule and the slideshow options (seconds per photo, descriptions, countdown timer, transitions).
+
+![A photo frame's page with the sync progress bar](docs/images/photo-frame.png)
+
+A tracker's page sends the tracker page and your screen hours to the tablet.
+
+![A flight tracker's page](docs/images/tracker.png)
+
+### Screen hours
+
+![Settings: screen hours](docs/images/settings-screens.png)
+
+## What you need
+
+- An Amazon Fire tablet. Tested on a Fire HD 10 (2017) and a Fire HD 10 (2019).
+- [Fully Kiosk Browser](https://www.fully-kiosk.com/) on the tablet, with a PLUS license (a one-time purchase per tablet). The app talks to Fully's Remote Administration.
+- A Windows 10 or 11 PC on the same network as the tablets.
+- For the photo frame: [Node.js](https://nodejs.org/) on that PC (the app can install it) and an iCloud shared album with **Public Website** turned on.
+- For the flight tracker: a Raspberry Pi ADS-B receiver (tar1090), or a free online ADS-B key.
+
+## Install
+
+1. Open [Releases](../../releases/latest) and download the `.msi`.
+2. Run it. It installs for your Windows user only and needs no administrator rights.
+3. The app starts in the tray. Double-click the tablet-on-fire icon to open it.
+
+The installer is not code-signed, so Windows may show a warning the first time.
+
+## First setup
+
+1. **On each tablet,** open Fully Kiosk settings > **Remote Administration**, turn it on and set a password.
+2. **In the app,** choose **Scan network** or **Add tablet**, then pick its Tablet Option.
+3. Press **Log in** on the tablet's page and type that Remote Admin password. It is kept on your PC only.
+4. **Photo frame:** on its page press **iCloud album link** and paste the album's public link, then **More > Set up nightly sync**, then **Sync now**.
+5. **Flight tracker:** on its page press **Send page to tablet**.
+6. **Settings > Screens:** choose the off and on hours, then **Save and send to tablets**.
+
+Only one PC should run the photo sync. It has to be switched on, with you signed in, at the scheduled time; if it was off, the sync runs when it is next on.
+
+## Looking after the tablet's battery
+
+A wall tablet is plugged in all day, and a battery held at 100% for months wears out early and can swell. A few habits help:
+
+- **Use a low-power charger.** A small 5 W charger keeps the battery cooler than a fast charger.
+- **Put the charger on a smart plug.** Let the tablet run down and charge it in a band, for example on below 30% and off above 80%, instead of holding it full. The app shows each tablet's battery level; switching the plug is done by your smart home system.
+- **Keep the screen off when nobody is looking.** Use the screen hours in the app. Fully Kiosk can also wake the screen on motion, using the tablet's camera.
+
+## Optional: Fire Toolbox
+
+[Fire Toolbox](https://liliputing.com/hack-your-amazon-fire-tablet-with-fire-toolbox-v10/) is a separate, third-party Windows tool that can remove lock-screen ads and Amazon apps and change the launcher on Fire tablets. This project does not need it and is not connected to it. It can make a wall tablet tidier, but it changes the tablet's software, so read its notes for your model first and use it at your own risk.
+
+## Optional: Fully Cloud
+
+Fully's own web console for managing tablets from outside your home. This app does not need it; it talks to the tablets over your own network. See [Fully's how-to](https://cloud.fully-kiosk.com/cloud/howTo). Basic features need only the PLUS license; remote control from anywhere is a paid subscription after a free month.
+
+## Wall mount
+
+For the Fire HD 10 (2019), this [3D-printable wall mount](https://makerworld.com/en/models/684985-fire-hd-10-gen-9-2019-tablet-wall-mount) on MakerWorld works well as a starting point. The 2017 model has the same body size but a Micro USB port, so check the cable cut-out.
+
+## Where things are kept on your PC
+
+| Place | Holds |
 |---|---|
-| Photo frame page | Living Room Fire HD 10 (2019, as the tablet reports; earlier notes said Fire Max 11) (10.3.40.146), Fully Kiosk, from `/sdcard/photoframe` |
-| Nightly photo sync | Always-on Windows PC, `C:\PhotoFrameSync`, 3 AM |
-| Plane tracker | Office Fire HD 10 (10.3.40.150), Fully Kiosk |
+| `%APPDATA%\FireTabletManager\` | Your tablet list and settings |
+| `%USERPROFILE%\photoframe-tablet-passwords.json` | The tablets' Remote Admin passwords |
+| `C:\PhotoFrameSync\` | The sync script and your album link |
 
-## Fully Cloud (optional, not used by this project)
-Fully's own web console for managing tablets from outside the home. KrabbzDev-FireTabletMonitor does not need it: it talks to the tablets over the home network.
+None of these are in this repo. No photos are stored on the PC: the sync passes them straight to the tablet.
 
-Setup, from [Fully's how-to](https://cloud.fully-kiosk.com/cloud/howTo):
-1. On the tablet, in Fully Kiosk **Remote Administration**, turn on Remote Admin, set a password, and turn on **Remote Admin from Fully Cloud**.
-2. Sign in to Fully Cloud, open **Devices**, choose **Add Devices**, and enter the Device ID (under Other Settings) and that password. Or use **Add Device to Fully Cloud** on the tablet.
+## What is in this repo
 
-Cost, from [Fully's docs](https://www.fully-kiosk.com/docs/en/management/fully-cloud-emm), read 2026-12-04:
-- Basic features (device info, groups) need a Fully PLUS license on the tablet and no other fee.
-- Remote control from anywhere, config push, alerts and the Cloud API are advanced: one free month per device, then a paid subscription (listed as up to 1.18 EUR per device per month).
-- The docs say subscriptions are for commercial users only. Check that before relying on it for a home.
+| Folder | What it is |
+|---|---|
+| `native-app/` | The Windows app (C#) and its installer. [More detail](native-app/README.md) |
+| `photo-frame/` | The photo frame page and the sync script |
+| `flight-tracker/` | The flight and weather page. [More detail](flight-tracker/README.md) |
+| `manager-app/` | An earlier version of the app, kept for reference |
 
-## Recommended wall mount (Fire HD 10)
-[Fire HD 10 (Gen 9 / 2019) Tablet Wall Mount](https://makerworld.com/en/models/684985-fire-hd-10-gen-9-2019-tablet-wall-mount) on MakerWorld (3D print, CC BY-NC-SA 4.0).
+GitHub builds the installer on every change (`.github/workflows/build.yml`). To build on a Windows PC: `native-app\build.ps1 -Version 1.0.0` (needs WiX 3.14).
 
-It is made for the **9th gen (2019)** HD 10. The Office tablet is a **7th gen (2017)**: published body size is the same, but it charges by Micro USB instead of USB-C, so check the cable cut-out. Not test-printed. The Living Room tablet reports itself as the 2019 HD 10, the model this mount is made for.
+Also here: [REBUILD.md](REBUILD.md) (after reinstalling a PC), [ROADMAP-PUBLIC.md](ROADMAP-PUBLIC.md) (plans) and [HANDOFF.md](HANDOFF.md) (project history).
 
-## How to start
-- **Manager app:** see [native-app/README.md](native-app/README.md).
-- **After formatting a PC:** see [REBUILD.md](REBUILD.md).
-- **Public version plans:** [ROADMAP-PUBLIC.md](ROADMAP-PUBLIC.md).
-- **Photo frame:** on the always-on PC, run `INSTALL.bat` from the installer zip (see HANDOFF.md section 3 for what goes in it). By hand: `node sync.js`.
-- **Plane tracker:** see [flight-tracker/README.md](flight-tracker/README.md).
+## Good to know
 
-## Watch out
-- Do **not** run `photo-frame/1-deploy-worker.bat`. The Cloudflare Worker is paused on purpose.
-- The folder READMEs predate this import. Where they disagree with HANDOFF.md, HANDOFF.md wins. Where they name the other repo, use the matching folder here.
-- The two plane tracker pages differ. `photo-frame/worker/public/tracker.html` has the 9 PM to 8 AM dark hours built in; `flight-tracker/flighttracker.html` does not. Per HANDOFF.md the tablet runs a cached copy with those hours, so do not push the `flight-tracker/` file to it without merging first.
-- `photo-frame/worker/test.mjs` uses a made-up album link here. The archived `KrabbzDev-PhotoFrame` repo still holds the real one (owner confirmed 2026-12-04): turn the album's Public Website off and on in iCloud to retire it, then paste the new link into the app.
-- No secrets in this repo: no album link, tablet passwords or Worker key.
+- This started as one home's setup, so some defaults are that home's: the tracker page has a fixed location and receiver address that you edit in `flight-tracker/flighttracker.html`. Moving these into the app's settings is on the roadmap.
+- The online ADS-B option is built but has had little testing.
+- `photo-frame/1-deploy-worker.bat` and the `worker/` folder belong to an older Cloudflare version that is switched off. You do not need them.
+
+## Support
+
+Found a problem or have an idea? [Open an issue](../../issues/new). If the app saves you some time, you can [buy me a coffee](https://buymeacoffee.com/krabbzdev).
