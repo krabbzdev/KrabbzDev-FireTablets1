@@ -4,6 +4,7 @@ A Windows desktop app made from a private Claude artifact: https://claude.ai/art
 
 ## What it does
 - Status, screenshot, screen dark/wake, reload and kiosk restart for both tablets.
+- Admin panel per tablet: Start URL, brightness, volume, on-screen message and speech, lock/unlock kiosk, and every Fully setting. Passwords and PINs are hidden, Remote Admin settings are locked, and nothing clears web storage (the plane tracker lives there).
 - Watches the `PhotoFrameSync` scheduled task, shows a tray light, and sends a notification when it fails or has not run for 26 hours.
 - Sync now: runs `node sync.js` in `C:\PhotoFrameSync`.
 

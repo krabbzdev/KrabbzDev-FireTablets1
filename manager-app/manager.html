@@ -24,6 +24,9 @@ button:disabled{opacity:.45;cursor:default}
 .big{font-size:17px;font-weight:600}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:190px;overflow:auto;background:var(--bg);border-radius:9px;padding:10px;font-size:12px;margin:10px 0 0}
 img.shot{width:100%;border-radius:9px;margin-top:10px;display:block}
+details{margin-top:12px}summary{cursor:pointer;font-weight:600}.row input[type=text]{flex:1 1 200px}
+.set{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px;align-items:center;margin-top:6px;font-size:12px;overflow-wrap:anywhere}
+.list{max-height:320px;overflow:auto}
 input{font:inherit;padding:6px 9px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-width:0}
 [hidden]{display:none!important}
 </style>
@@ -227,14 +230,16 @@ async function passwords() {
 }
 
 // The address (with the password) goes to curl on its input, never on the command line.
-async function fully(t, cmd, outFile) {
+async function fully(t, cmd, outFile, params) {
   const pw = (await passwords())[t.id];
   let url = 'http://' + t.ip + ':2323/' + cmd + '?type=json';
   if (pw) url += '&password=' + encodeURIComponent(pw);
+  for (const [k, v] of Object.entries(params || {})) url += '&' + k + '=' + encodeURIComponent(v);
   let config = 'url = "' + url + '"\n';
   if (outFile) config += 'output = "' + outFile + '"\n';
   const r = await desktop.childProcess.exec('curl.exe -sS --max-time 10 -K -', { input: config, timeout: 15000 });
   if (r.code !== 0) throw new Error('Cannot reach the tablet. Check that it is on and Remote Administration is on.');
+  if (r.truncated) throw new Error('The tablet answer was too long to read.');
   return r.stdout;
 }
 
@@ -287,7 +292,7 @@ function buildTablet(t) {
     } catch (e) { t.msg.textContent = 'Could not save: ' + e.message; }
   };
   pwRow.append(pwIn, pwSave); t.pwRow = pwRow; pwRow.hidden = true;
-  card.append(head, t.detail, buttons, pwRow, t.msg, img);
+  card.append(head, t.detail, buttons, pwRow, t.msg, img, buildAdmin(t));
   $('tablets').append(card);
 }
 
@@ -306,6 +311,98 @@ async function refreshTablet(t) {
     t.card.className = 'card bad'; t.headText.textContent = 'Not responding';
     t.detail.textContent = e.message; t.pwRow.hidden = !/password|login|understand/i.test(e.message);
   }
+}
+
+/* ---------- admin ---------- */
+// Never shown or editable: secrets, and the switches that would cut off this app's own access.
+const SECRET = /password|passcode|passwd|pin$|kioskpin|secret|token|apikey|licen[cs]e|key$/i;
+const LOCKED = /^remoteadmin/i;
+
+async function send(t, label, cmd, params) {
+  t.msg.textContent = label + '…';
+  try { reply(await fully(t, cmd, null, params)); t.msg.textContent = label + ': done.'; setTimeout(() => refreshTablet(t), 3000); return true; }
+  catch (e) { t.msg.textContent = e.message; return false; }
+}
+
+// A button for changes that are hard to undo: the first press asks, the second does it.
+function button(label, action, confirm) {
+  const b = el('button', label, 'alt');
+  let timer = 0;
+  const reset = () => { clearTimeout(timer); timer = 0; b.textContent = label; };
+  b.onclick = async () => {
+    if (confirm && !timer) { b.textContent = confirm; timer = setTimeout(reset, 5000); return; }
+    reset(); b.disabled = true; await action(); b.disabled = false;
+  };
+  return b;
+}
+function row(...items) { const r = el('div', '', 'row'); r.append(...items); return r; }
+function field(placeholder, type) { const i = el('input'); i.type = type || 'text'; i.placeholder = placeholder; i.setAttribute('aria-label', placeholder); return i; }
+
+async function readSettings(t) {
+  const o = JSON.parse(await fully(t, 'listSettings'));
+  if (o.status === 'Error') throw new Error('Tablet says: ' + o.statustext);
+  return o;
+}
+
+function buildAdmin(t) {
+  const box = el('details'); box.append(el('summary', 'Admin'));
+  const office = t.id === 'office';
+
+  const url = field('Start URL');
+  const bright = field('Brightness 0-255', 'number'), vol = field('Volume 0-100', 'number');
+  const say = field('Message');
+  const inRange = (i, max) => i.value !== '' && +i.value >= 0 && +i.value <= max;
+
+  box.append(
+    row(url,
+      button('Read current', async () => { try { url.value = (await readSettings(t)).startURL || ''; t.msg.textContent = 'Start URL read.'; } catch (e) { t.msg.textContent = e.message; } }),
+      button('Set and load', async () => {
+        if (!url.value.trim()) return;
+        if (await send(t, 'Set Start URL', 'setStringSetting', { key: 'startURL', value: url.value.trim() })) await send(t, 'Load Start URL', 'loadStartUrl');
+      }, 'Press again to change it')),
+    row(bright, button('Set brightness', async () => { if (inRange(bright, 255)) await send(t, 'Brightness', 'setStringSetting', { key: 'screenBrightness', value: bright.value }); }),
+      vol, button('Set volume', async () => { if (inRange(vol, 100)) await send(t, 'Volume', 'setAudioVolume', { level: vol.value, stream: 3 }); })),
+    row(say,
+      button('Show on screen', () => send(t, 'Message', 'setOverlayMessage', { text: say.value })),
+      button('Clear message', () => send(t, 'Clear message', 'setOverlayMessage', { text: '' })),
+      button('Speak', () => send(t, 'Speak', 'textToSpeech', { text: say.value })),
+      button('Stop speaking', () => send(t, 'Stop speaking', 'stopTextToSpeech'))),
+    row(button('Screen on', () => send(t, 'Screen on', 'screenOn')),
+      button('Bring to front', () => send(t, 'Bring to front', 'toForeground')),
+      button('Lock kiosk', () => send(t, 'Lock kiosk', 'lockKiosk'), 'Press again to lock'),
+      button('Unlock kiosk', () => send(t, 'Unlock kiosk', 'unlockKiosk'), 'Press again to unlock'))
+  );
+  // The plane tracker runs from a copy saved on its tablet, so nothing here clears that tablet's storage.
+  if (office) box.append(el('div', 'The plane tracker runs from a copy saved on this tablet. Changing its Start URL can stop it, so clear-cache is left out.', 'mute'));
+  else box.append(row(button('Clear cache', () => send(t, 'Clear cache', 'clearCache'), 'Press again to clear')));
+
+  const search = field('Search settings'), list = el('div', '', 'list');
+  let all = null;
+  const draw = () => {
+    list.textContent = '';
+    if (!all) return;
+    const q = search.value.trim().toLowerCase();
+    Object.keys(all).sort().filter((k) => k.toLowerCase().includes(q) && !SECRET.test(k)).forEach((k) => {
+      const v = all[k];
+      if (v !== null && typeof v === 'object') return;
+      const isBool = typeof v === 'boolean';
+      const line = el('div', '', 'set');
+      const input = el('input'); input.setAttribute('aria-label', k);
+      if (isBool) { input.type = 'checkbox'; input.checked = v; input.style.justifySelf = 'start'; } else { input.type = 'text'; input.value = v ?? ''; }
+      const apply = button('Apply', async () => {
+        const value = isBool ? String(input.checked) : input.value;
+        if (await send(t, k, isBool ? 'setBooleanSetting' : 'setStringSetting', { key: k, value })) all[k] = isBool ? input.checked : input.value;
+      }, 'Confirm');
+      if (LOCKED.test(k)) { input.disabled = true; apply.disabled = true; apply.title = 'Locked so this app keeps its access'; }
+      line.append(el('span', k), input, apply);
+      list.append(line);
+    });
+  };
+  search.oninput = draw;
+  box.append(row(button('Load all settings', async () => {
+    try { all = await readSettings(t); draw(); t.msg.textContent = 'Settings loaded.'; } catch (e) { t.msg.textContent = e.message; }
+  }), search), list);
+  return box;
 }
 
 /* ---------- start with Windows ---------- */
