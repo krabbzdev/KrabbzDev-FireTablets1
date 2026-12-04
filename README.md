@@ -24,7 +24,7 @@ More Tablet Options can be added over time.
 
 - **Watches every tablet.** Online or offline, battery, what is on screen, and the type of tablet.
 - **Controls them.** Screen dark, wake, reload, screenshot, restart, and every Fully Kiosk setting.
-- **Syncs the photos.** On a schedule you choose (once a day, or every 2 to 12 hours), with a progress bar and a tray warning if a sync fails or stops running.
+- **Syncs the photos.** On a schedule you choose (every 4 hours by default, or once a day), with a progress bar and a tray warning if a sync fails or stops running.
 - **Turns screens off at night.** Off at 9 PM, on at 8 AM by default. Touch a dark screen and it goes dark again after a minute.
 - **Lives in the tray.** Right-click for each tablet's state, Sync now, all screens dark or awake, and updates.
 - **Updates itself** from this project's Releases.

@@ -52,7 +52,7 @@ static class CoreTests
         Check(where.RepeatScript().Contains("-RepetitionInterval (New-TimeSpan -Hours 4)") && where.LongestGapHours() == 4 && new AppSettings { SyncEveryHours = 5 }.Clean().SyncEveryHours == 0, "repeat schedule");
         int pct; string step;
         Check(Progress.Read("@progress 42 Downloading photo 90 of 228", out pct, out step) && pct == 42 && step == "Downloading photo 90 of 228" && !Progress.Read("Done.", out pct, out step), "progress line");
-        var sched = new AppSettings(); sched.Clean();
+        var sched = new AppSettings(); Check(sched.SyncEveryHours == 4 && sched.LongestGapHours() == 4, "4 hours by default"); sched.SyncEveryHours = 0; sched.Clean();
         Check(sched.TriggerScript() == "New-ScheduledTaskTrigger -Daily -At '03:00'" && sched.LongestGapHours() == 24, "daily schedule");
         sched.SyncDays = "Fri,Mon,bad';x"; sched.SyncHour = 22; sched.SyncMinute = 30; sched.Clean();
         Check(sched.SyncDays == "Mon,Fri" && sched.TriggerScript() == "New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Friday -At '22:30'" && sched.LongestGapHours() == 96, "weekly schedule " + sched.TriggerScript() + sched.LongestGapHours());

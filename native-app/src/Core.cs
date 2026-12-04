@@ -114,13 +114,14 @@ namespace FireTabletManager
         public string ScheduleText()
         {
             var time = new DateTime(2000, 1, 1, SyncHour, SyncMinute, 0).ToString("h:mm tt");
-            return (string.IsNullOrEmpty(SyncDays) ? "every day" : SyncDays.Replace(",", ", ")) + (SyncEveryHours > 0 ? " every " + SyncEveryHours + " hours, starting at " : " at ") + time;
+            string days = string.IsNullOrEmpty(SyncDays) ? "every day" : "on " + SyncDays.Replace(",", ", ");
+            return SyncEveryHours > 0 ? "every " + SyncEveryHours + " hours " + days + ", starting at " + time : days + " at " + time;
         }
 
         public AppSettings()
         {
             Appearance = "windows"; NotifyOnFail = true; AutoUpdate = true; CheckHours = 24;
-            DarkFrom = 21; DarkUntil = 8; PhotoSeconds = 30; DarkAgainSeconds = 60; SyncHour = 3; SyncDays = "";
+            DarkFrom = 21; DarkUntil = 8; PhotoSeconds = 30; DarkAgainSeconds = 60; SyncHour = 3; SyncDays = ""; SyncEveryHours = 4;
         }
 
         static string DefaultFile { get { return Path.Combine(Store.DataDir, "settings.json"); } }
