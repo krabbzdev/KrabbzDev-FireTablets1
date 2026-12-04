@@ -15,6 +15,8 @@ Start with [HANDOFF.md](HANDOFF.md) (2026-12-04): current state, open items and 
 The code was copied without its earlier git history, which stays in the two original repos.
 
 ## Where it runs
+**Shared iCloud Photo Frame needs a helper app on a Windows PC to do the sync.** The tablet cannot fetch the album by itself. The helper is Fire Tablet Manager: the PC must be on the same network as the tablet, switched on with someone signed in at 3 AM (or it runs when the PC is next on), and have Node.js.
+
 | Part | Runs on |
 |---|---|
 | Photo frame page | Living Room Fire Max 11 (10.3.40.146), Fully Kiosk, from `/sdcard/photoframe` |

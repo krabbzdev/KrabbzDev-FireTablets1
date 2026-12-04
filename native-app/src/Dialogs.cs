@@ -89,7 +89,7 @@ namespace FireTabletManager
         // The saved link is never shown again: pasting a new one replaces it.
         public static bool AlbumLink(IWin32Window owner)
         {
-            using (var form = Ui.Dialog("iCloud shared album", 520, 200))
+            using (var form = Ui.Dialog("iCloud shared album", 520, 230))
             {
                 var link = Ui.Box(480); link.UseSystemPasswordChar = true;
                 var show = new CheckBox { Text = "Show what I pasted", AutoSize = true };
@@ -102,7 +102,8 @@ namespace FireTabletManager
                     catch (Exception ex) { MessageBox.Show(form, "Could not save: " + ex.Message); }
                 };
                 var body = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, Padding = new Padding(16), WrapContents = false };
-                body.Controls.AddRange(new Control[] { Ui.Label((Sync.HasAlbum ? "A link is saved. Paste a new one to replace it." : "Paste the shared album link.") + " It stays on this PC."), link, show, save });
+                body.Controls.AddRange(new Control[] { Ui.Label((Sync.HasAlbum ? "A link is saved. Paste a new one to replace it." : "Paste the shared album link.") + " It stays on this PC."),
+                    Ui.Label("The iCloud photo frame needs this app on a Windows PC to do the sync.", true), link, show, save });
                 form.Controls.Add(body);
                 form.AcceptButton = save;
                 return form.ShowDialog(owner) == DialogResult.OK;

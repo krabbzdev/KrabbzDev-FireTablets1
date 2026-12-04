@@ -1,8 +1,11 @@
 # Public version (planned, not started)
 
 Goal (owner, 2026-12-04): a public product with **Tablet Options**, a list that can grow. The first two:
-1. **Shared iCloud Photo Frame**
+1. **Shared iCloud Photo Frame** (needs a helper app on a Windows PC, see below)
 2. **Flight and Weather Tracker**
+
+## iCloud needs a Windows helper
+**Shared iCloud Photo Frame needs a helper app on a Windows PC to do the sync.** The tablet cannot fetch the album by itself. The helper is Fire Tablet Manager: the PC must be on the same network as the tablet, switched on with someone signed in at 3 AM (or it runs when the PC is next on), and have Node.js. Say this up front in the public README and setup guide.
 
 ## Do not make this repo public
 Its files and history hold home network addresses, the home map location, a Windows user name, and a Cloudflare Worker short link derived from its key. Start a **new public repo with clean history**.
