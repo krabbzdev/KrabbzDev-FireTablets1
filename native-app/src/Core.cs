@@ -22,6 +22,26 @@ namespace FireTabletManager
         public override string ToString() { return Name + " (" + Ip + ")"; }
     }
 
+    // The list of Tablet Options. Add a line here to offer a new one.
+    public class TabletOption
+    {
+        public readonly string Key;   // saved in tablets.json; "photos" and "tracker" have extra behavior
+        public readonly string Name;
+        TabletOption(string key, string name) { Key = key; Name = name; }
+        public override string ToString() { return Name; }
+
+        public static readonly TabletOption[] All = {
+            new TabletOption("photos", "Shared iCloud Photo Frame"),
+            new TabletOption("tracker", "Flight and Weather Tracker"),
+            new TabletOption("other", "Other")
+        };
+        public static int IndexOf(string key)
+        {
+            int i = Array.FindIndex(All, o => o.Key == key);
+            return i >= 0 ? i : All.Length - 1;
+        }
+    }
+
     public static class Store
     {
         public static string Home { get { return Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); } }

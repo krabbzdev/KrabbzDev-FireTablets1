@@ -5,6 +5,7 @@ A tray app for the Fire tablets, built like BusyLightz: C#, no installs needed t
 ## What it does
 - Each tablet: status, screenshot, screen dark/wake, reload, restart kiosk, and full Fully Kiosk admin.
 - Add, edit, remove and scan for tablets (port 2323).
+- **Tablet Options** per tablet: Shared iCloud Photo Frame, Flight and Weather Tracker, Other. The list is `TabletOption.All` in `src/Core.cs`.
 - Watches the nightly photo sync: tray light, and a pop-up when it fails, is off, or has not run for 26 hours.
 - Sync now, iCloud shared album link, set up or turn off the 3 AM job, install Node.js.
 

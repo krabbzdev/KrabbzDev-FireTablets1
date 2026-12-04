@@ -27,6 +27,7 @@ static class CoreTests
         Check(!Store.IsHomeAddress("8.8.8.8") && !Store.IsHomeAddress("172.40.0.1") && !Store.IsHomeAddress("10.3.40.999") && !Store.IsHomeAddress("evil.example"), "other addresses refused");
         Check(Store.NewId("Living Room", Store.Defaults()) == "living-room" && Store.NewId("Office", Store.Defaults()) == "office-2", "ids stay unique");
 
+        Check(TabletOption.All[TabletOption.IndexOf("tracker")].Name == "Flight and Weather Tracker" && TabletOption.IndexOf("nonsense") == TabletOption.All.Length - 1, "tablet options");
         Check(Fully.Url("10.0.0.2", "loadStartUrl", "a\"b&c d", null) == "http://10.0.0.2:2323/loadStartUrl?type=json&password=a%22b%26c%20d", "password escaped");
         Check(Fully.IsSecret("remoteAdminPassword") && Fully.IsSecret("kioskPin") && Fully.IsSecret("mqttPassword") && !Fully.IsSecret("startURL") && !Fully.IsSecret("screenBrightness"), "secret keys");
         Check(Fully.IsLocked("remoteAdmin") && !Fully.IsLocked("startURL"), "locked keys");

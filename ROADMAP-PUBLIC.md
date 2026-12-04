@@ -1,6 +1,6 @@
 # Public version (planned, not started)
 
-Goal (owner, 2026-12-04): a public "Fire Tablet" product with two options:
+Goal (owner, 2026-12-04): a public product with **Tablet Options**, a list that can grow. The first two:
 1. **Shared iCloud Photo Frame**
 2. **Flight and Weather Tracker**
 
@@ -17,4 +17,4 @@ Its files and history hold home network addresses, the home map location, a Wind
 - Code signing is optional; without it Windows warns on install.
 
 ## Open decision
-One app with both options (recommended), or two separate downloads.
+One app with all Tablet Options (recommended), or separate downloads.

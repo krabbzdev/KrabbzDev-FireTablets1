@@ -201,7 +201,6 @@ namespace FireTabletManager
             {
                 var card = new CardView { Tablet = t, Head = Ui.Label("Checking...", false, 11f, true), Detail = Ui.Label("", true), Message = Ui.Label("", true),
                     Shot = new PictureBox { Width = 480, Height = 300, SizeMode = PictureBoxSizeMode.Zoom, Visible = false } };
-                string role = t.Role == "photos" ? "photo frame" : t.Role == "tracker" ? "plane tracker" : "tablet";
                 var buttons = Ui.Row(
                     Command(card, "Screen dark", "startScreensaver"), Command(card, "Wake", "stopScreensaver"),
                     Command(card, "Reload page", "loadStartUrl"), Command(card, "Restart kiosk", "restartApp"),
@@ -209,7 +208,7 @@ namespace FireTabletManager
                     Ui.Button("Admin", () => { using (var f = new AdminForm(card.Tablet)) f.ShowDialog(this); RefreshTablets(); }, true),
                     Ui.Button("Edit", () => { if (Dialogs.EditTablet(this, card.Tablet, tablets)) TabletsChanged(); }),
                     Ui.Button("Remove", () => { if (Ui.Confirm(this, "Remove " + card.Tablet.Name + " from this app? The tablet itself is not changed.")) { tablets.Remove(card.Tablet); TabletsChanged(); } }));
-                tabletList.Controls.Add(Ui.Stack(Ui.Label(t.Name + " - " + role + " - " + t.Ip, false, 10f, true), card.Head, card.Detail, buttons, card.Message, card.Shot));
+                tabletList.Controls.Add(Ui.Stack(Ui.Label(t.Name + " - " + TabletOption.All[TabletOption.IndexOf(t.Role)].Name + " - " + t.Ip, false, 10f, true), card.Head, card.Detail, buttons, card.Message, card.Shot));
                 cards.Add(card);
             }
         }

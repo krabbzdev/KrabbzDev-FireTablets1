@@ -9,8 +9,6 @@ namespace FireTabletManager
 {
     public static class Dialogs
     {
-        static readonly string[] Roles = { "photos", "tracker", "other" };
-
         // Returns true when the tablet was filled in and saved.
         public static bool EditTablet(IWin32Window owner, Tablet tablet, List<Tablet> all)
         {
@@ -19,8 +17,8 @@ namespace FireTabletManager
                 var name = Ui.Box(260); name.Text = tablet.Name ?? "";
                 var ip = Ui.Box(260); ip.Text = tablet.Ip ?? "";
                 var role = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
-                role.Items.AddRange(new object[] { "Photo frame", "Plane tracker", "Other" });
-                role.SelectedIndex = Math.Max(0, Array.IndexOf(Roles, tablet.Role ?? "other"));
+                role.Items.AddRange(TabletOption.All);
+                role.SelectedIndex = TabletOption.IndexOf(tablet.Role);
                 var save = Ui.Button("Save", null, true);
                 save.Click += (s, e) =>
                 {
@@ -30,12 +28,12 @@ namespace FireTabletManager
                     if (all.Any(t => t != tablet && t.Ip == address)) { MessageBox.Show(form, "Another tablet already uses that address."); return; }
                     tablet.Name = name.Text.Trim();
                     tablet.Ip = address;
-                    tablet.Role = Roles[role.SelectedIndex];
+                    tablet.Role = TabletOption.All[role.SelectedIndex].Key;
                     if (tablet.Id == null) tablet.Id = Store.NewId(tablet.Name, all);
                     form.DialogResult = DialogResult.OK;
                 };
                 var body = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, Padding = new Padding(16), WrapContents = false };
-                body.Controls.AddRange(new Control[] { Ui.Label("Name"), name, Ui.Label("Address"), ip, Ui.Label("What it does"), role, save });
+                body.Controls.AddRange(new Control[] { Ui.Label("Name"), name, Ui.Label("Address"), ip, Ui.Label("Tablet Options"), role, save });
                 form.Controls.Add(body);
                 form.AcceptButton = save;
                 return form.ShowDialog(owner) == DialogResult.OK;
