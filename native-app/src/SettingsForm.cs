@@ -1,0 +1,250 @@
+// Settings, laid out like BusyLightz: a page list on the left, the page on the right. Choices are saved as they are made.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Linq;
+using System.Windows.Forms;
+
+namespace FireTabletManager
+{
+    public class SettingsForm : Form
+    {
+        public Action UpdateNow = () => { };
+        public Action AlbumLink = () => { };
+        public Action PhotoSettingsSaved = () => { };
+        public Func<System.Threading.Tasks.Task<string>> ScheduleSaved = null; // re-registers the job; returns what to tell the person
+        readonly List<Tablet> tablets;
+        public bool RestartWanted;
+
+        readonly AppSettings settings;
+        readonly Panel host = new Panel { Dock = DockStyle.Fill };
+        readonly FlowLayoutPanel list = new FlowLayoutPanel { Dock = DockStyle.Left, Width = 170, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(10) };
+        readonly List<Control> pages = new List<Control>();
+        readonly List<Button> tabs = new List<Button>();
+
+        public static void Open(string address)
+        {
+            try { Process.Start(new ProcessStartInfo(address) { UseShellExecute = true }); }
+            catch (Exception e) { MessageBox.Show("Could not open " + address + ": " + e.Message); }
+        }
+
+        public SettingsForm(AppSettings settings, List<Tablet> tablets)
+        {
+            this.settings = settings;
+            this.tablets = tablets;
+            Text = "Settings - " + Updater.AppName;
+            ClientSize = new Size(720, 470);
+            StartPosition = FormStartPosition.CenterParent;
+            MinimizeBox = false; ShowInTaskbar = false;
+            Ui.TitleBar(this);
+            BackColor = Ui.Back; ForeColor = Ui.Ink; Font = new Font("Segoe UI", 9f);
+            list.BackColor = Ui.Card;
+            Controls.Add(host);
+            Controls.Add(list);
+            General();
+            Screens();
+            PhotoFrame();
+            FlightTracker();
+            About();
+            ShowPage(0);
+        }
+
+        public const int ScreensPage = 1;
+
+        public void ShowPage(int index)
+        {
+            for (int i = 0; i < pages.Count; i++)
+            {
+                pages[i].Visible = i == index;
+                tabs[i].BackColor = i == index ? Ui.Blue : Ui.Card;
+                tabs[i].ForeColor = i == index ? Color.White : Ui.Ink;
+            }
+        }
+
+        void Page(string title, string summary, params Control[] items)
+        {
+            var page = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(18), Visible = false };
+            page.Controls.Add(Ui.Label(title, false, 13f, true));
+            page.Controls.Add(Wrap(summary));
+            page.Controls.AddRange(items);
+            int index = pages.Count;
+            var tab = Ui.Button(title, () => ShowPage(index));
+            tab.AutoSize = false; tab.Size = new Size(148, 36); tab.TextAlign = ContentAlignment.MiddleLeft;
+            list.Controls.Add(tab);
+            tabs.Add(tab);
+            pages.Add(page);
+            host.Controls.Add(page);
+        }
+
+        static Label Wrap(string text)
+        {
+            var label = Ui.Label(text, true);
+            label.MaximumSize = new Size(500, 0);
+            label.Margin = new Padding(0, 0, 0, 10);
+            return label;
+        }
+
+        CheckBox Switch(string text, bool on, Action<bool> set)
+        {
+            var box = new CheckBox { Text = text, AutoSize = true, Checked = on, Margin = new Padding(0, 0, 0, 8) };
+            box.CheckedChanged += (s, e) => { set(box.Checked); Save(); };
+            return box;
+        }
+
+        static ComboBox Choice(string[] names, int selected, Action<int> set)
+        {
+            var box = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 160 };
+            box.Items.AddRange(names);
+            box.SelectedIndex = Math.Max(0, selected);
+            box.SelectedIndexChanged += (s, e) => set(box.SelectedIndex);
+            return box;
+        }
+
+        void Save()
+        {
+            try { settings.Save(); }
+            catch (Exception e) { MessageBox.Show(this, "Could not save: " + e.Message); }
+        }
+
+        void General()
+        {
+            var looks = new[] { "windows", "light", "dark" };
+            var look = Choice(new[] { "Follow Windows", "Light", "Dark" }, Array.IndexOf(looks, settings.Appearance), i =>
+            {
+                settings.Appearance = looks[i]; Save();
+                if (Ui.Confirm(this, "Restart the app now to use it?")) { RestartWanted = true; Close(); }
+            });
+            var every = new[] { 1, 24, 168 };
+            var often = Choice(new[] { "Hourly check", "Daily check", "Weekly check" }, Array.IndexOf(every, settings.CheckHours), i => { settings.CheckHours = every[i]; Save(); });
+            var key = Ui.Box(260); key.UseSystemPasswordChar = true;
+            var keyState = Wrap(KeyState());
+            var saveKey = Ui.Button("Save key", () =>
+            {
+                if (key.Text.Trim().Length == 0) return;
+                try { Updater.SaveKey(key.Text); key.Text = ""; keyState.Text = KeyState(); }
+                catch (Exception e) { MessageBox.Show(this, "Could not save the key: " + e.Message); }
+            });
+            var removeKey = Ui.Button("Remove key", () => { Updater.SaveKey(null); keyState.Text = KeyState(); });
+
+            Page("General", "How the app looks, starts and updates.",
+                Ui.Row(Ui.Label("Appearance"), look),
+                Switch("Start with Windows", MainForm.StartsWithWindows(), on => { MainForm.SetStartWithWindows(on); settings.NoStartWithWindows = !on; }),
+                Switch("Open the window at sign-in (off: start in the tray only)", settings.OpenAtSignIn, on => settings.OpenAtSignIn = on),
+                Switch("Show a notification when the photo sync fails", settings.NotifyOnFail, on => settings.NotifyOnFail = on),
+                Switch("Install updates automatically", settings.AutoUpdate, on => settings.AutoUpdate = on),
+                Ui.Row(Ui.Label("How often"), often, Ui.Button("Update now", () => { Close(); UpdateNow(); }, true)),
+                Ui.Label("Update key", false, 9f, true), keyState, Ui.Row(key, saveKey, removeKey));
+        }
+
+        static string KeyState()
+        {
+            return Updater.HasKey ? "A key is saved on this PC." :
+                "The project is private, so updates need a GitHub key that can only read it (fine-grained token, this repository, Contents: read-only).";
+        }
+
+        void Screens()
+        {
+            var hours = Enumerable.Range(0, 24).Select(h => DateTime.Today.AddHours(h).ToString("h tt", System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            var waits = new[] { 30, 60, 120, 300, 600 };
+            var from = Choice(hours, settings.DarkFrom, i => { });
+            var until = Choice(hours, settings.DarkUntil, i => { });
+            var again = Choice(new[] { "30 seconds", "1 minute", "2 minutes", "5 minutes", "10 minutes" }, Array.IndexOf(waits, settings.DarkAgainSeconds), i => { });
+            if (!waits.Contains(settings.DarkAgainSeconds)) again.SelectedIndex = 1;
+            var saved = Wrap("");
+            Page("Screens", "When the tablet screens go off and come back on. Needs Fully Kiosk PLUS on the tablet.",
+                Ui.Row(Ui.Label("Screens off at"), from, Ui.Label("on again at"), until),
+                Ui.Row(Ui.Label("After a touch, off again after"), again),
+                Wrap("Pick the same hour twice to leave the screens on."),
+                Ui.Button("Save", () =>
+                {
+                    settings.DarkFrom = from.SelectedIndex; settings.DarkUntil = until.SelectedIndex; settings.DarkAgainSeconds = waits[again.SelectedIndex];
+                    Save(); PhotoSettingsSaved();
+                    saved.Text = "Saved on this PC. Photo frames get it at the next sync (press Sync now, then Reload page). Tracker tablets get it with Send to tablet on the Flight Tracker page.";
+                }, true),
+                saved);
+        }
+
+        void PhotoFrame()
+        {
+            var seconds = new NumericUpDown { Minimum = 5, Maximum = 3600, Value = settings.PhotoSeconds, Width = 80 };
+            var saved = Wrap("");
+            var hourNames = new string[24];
+            for (int i = 0; i < 24; i++) hourNames[i] = new DateTime(2000, 1, 1, i, 0, 0).ToString("h tt");
+            var hour = Choice(hourNames, settings.SyncHour, i => { });
+            var minutes = new[] { 0, 15, 30, 45 };
+            var minute = Choice(new[] { ":00", ":15", ":30", ":45" }, Math.Max(0, Array.IndexOf(minutes, settings.SyncMinute)), i => { });
+            var on = settings.Days();
+            var days = new CheckBox[7];
+            for (int i = 0; i < 7; i++) days[i] = new CheckBox { Text = AppSettings.DayNames[i], Checked = on[i], AutoSize = true, Margin = new Padding(0, 3, 8, 0) };
+            var scheduleNote = Wrap("");
+            Button saveSchedule = null;
+            saveSchedule = Ui.Button("Save schedule", async () =>
+            {
+                var picked = new List<string>();
+                for (int i = 0; i < 7; i++) if (days[i].Checked) picked.Add(AppSettings.DayNames[i]);
+                if (picked.Count == 0) { scheduleNote.Text = "Pick at least one day."; return; }
+                settings.SyncHour = hour.SelectedIndex; settings.SyncMinute = minutes[minute.SelectedIndex]; settings.SyncDays = string.Join(",", picked.ToArray());
+                Save();
+                saveSchedule.Enabled = false;
+                scheduleNote.Text = "Saving...";
+                try { scheduleNote.Text = ScheduleSaved == null ? "Saved." : await ScheduleSaved(); }
+                catch (Exception e) { scheduleNote.Text = e.Message; }
+                if (!IsDisposed) saveSchedule.Enabled = true;
+            }, true);
+            Page("Photo Frame", "Needs this app on a Windows PC to do the sync. Changes reach the tablet at the next sync run from this PC; press Reload page on the tablet card to see them at once.",
+                Ui.Label("Sync schedule", false, 10f, true),
+                Ui.Row(Ui.Label("Run the sync at"), hour, minute),
+                Ui.Row(days),
+                Wrap("The tablet reloads itself at 4 AM, so a sync before then shows the same morning. Changing the schedule asks for administrator permission."),
+                saveSchedule, scheduleNote,
+                Ui.Label("Slideshow", false, 10f, true),
+                Ui.Row(Ui.Label("Seconds per photo"), seconds),
+                Ui.Row(Ui.Button("Save", () => { settings.PhotoSeconds = (int)seconds.Value; Save(); PhotoSettingsSaved(); saved.Text = "Saved. It applies at the next sync."; }, true),
+                    Ui.Button("iCloud album link", () => AlbumLink())),
+                saved);
+        }
+
+        void FlightTracker()
+        {
+            var saved = Wrap("");
+            var sends = new List<Control> {
+                Wrap("Flight Tracker requires a Raspberry Pi ADS-B receiver on your network, or a free online ADS-B key in tracker-adsb.js on the tablet (see tracker-adsb.example.js)."),
+                Wrap("Send to tablet replaces the tracker page on that tablet with this app's copy, with your screen hours. It needs Node.js and Set up nightly sync on this PC.")
+            };
+            foreach (var t in tablets.Where(t => t.Role == "tracker")) sends.Add(SendButton(t, saved));
+            sends.Add(saved);
+            sends.Add(Ui.Row(Ui.Button("Get an online ADS-B key", () => Open("https://flyitalyadsb.com/data/api/")), Ui.Button("Tracker guide", () => Open(Updater.ProjectPage + "/tree/main/flight-tracker"))));
+            Page("Flight Tracker", "Flight and Weather Tracker.", sends.ToArray());
+        }
+
+        Button SendButton(Tablet t, Label result)
+        {
+            Button button = null;
+            button = Ui.Button("Send to " + t.Name, async () =>
+            {
+                if (!Ui.Confirm(this, "Replace the tracker page on " + t.Name + " (" + t.Ip + ") and reload it?")) return;
+                button.Enabled = false;
+                result.Text = "Sending...";
+                try
+                {
+                    PhotoSettingsSaved(); // writes the current page and settings to the sync folder
+                    await System.Threading.Tasks.Task.Run(() => Sync.SendTracker(t));
+                    await System.Threading.Tasks.Task.Run(() => Fully.Json(t, "loadStartUrl", null));
+                    result.Text = "Sent to " + t.Name + " and reloaded. Check the tablet screen.";
+                }
+                catch (Exception e) { result.Text = e.Message; }
+                button.Enabled = true;
+            });
+            return button;
+        }
+
+        void About()
+        {
+            Page("About", Updater.AppName + " " + Application.ProductVersion + " by KrabbzDev.",
+                Ui.Row(Ui.Button("Project page", () => Open(Updater.ProjectPage), true), Ui.Button("Help", () => Open(Updater.ProjectPage + "#readme")), Ui.Button("Buy me a coffee", "coffee", () => Open(Updater.CoffeeUrl)),
+                    Ui.Button("Wall mount (Fire HD 10)", () => Open("https://makerworld.com/en/models/684985-fire-hd-10-gen-9-2019-tablet-wall-mount"))),
+                Wrap("The wall mount is made for the 2019 HD 10; check the fit on other years."));
+        }
+    }
+}

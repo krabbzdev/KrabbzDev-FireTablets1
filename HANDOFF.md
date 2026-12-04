@@ -8,6 +8,7 @@
 - `photo-frame/worker/test.mjs` uses a fake album link here. The old repo still holds the original one; the owner has not said whether it is real.
 - The two tracker pages differ: only `photo-frame/worker/public/tracker.html` has the 9 PM to 8 AM dark hours.
 - Not verified: the app on the owner's PC, against real tablets, and its nightly-job setup (needs an administrator prompt).
+- **Later still, 2026-12-04:** app renamed **KrabbzDev-FireTabletMonitor** (install and data folders keep `FireTabletManager`). Added: modern look with icons, Log in button, tablet type on cards, Settings window, tray menu, auto-update with Update now, screen hours in the app, dark again 1 minute after a touch (both pages, three fallbacks), photo retry, online ADS-B option, coffee link. Old repos are archived. The album link in the old repo is real; owner advised to turn the album's Public Website off and on. Owner ran 1.0.4 on a PC: sync worked, Living Room online, Office needed its password. Touch test failed on 1.0.4 pages; the rewrite is not yet confirmed on the tablets.
 - Next: [ROADMAP-PUBLIC.md](ROADMAP-PUBLIC.md). Reinstall guide: [REBUILD.md](REBUILD.md).
 
 Everything needed to continue this project on another system. No secrets are in this file. Where a secret lives is stated; the value is not.

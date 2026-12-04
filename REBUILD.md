@@ -28,3 +28,7 @@ This list covers this project only. Check other projects and personal files sepa
 ## If a tablet itself is reset
 - **Photo frame:** turn on Fully Remote Administration and the JavaScript interface, Sync now, then set the Start URL to `file:///sdcard/photoframe/frame.html` in Admin.
 - **Plane tracker:** its page is a copy saved on the tablet, and the Cloudflare Worker is paused. Copying `photo-frame/worker/public/tracker.html` (the version with dark hours) to `/sdcard/flighttracker.html` with adb should restore it. Not tested.
+
+## Also re-enter after a reinstall
+- The update key (Settings > General): make a new fine-grained GitHub token, this repo only, Contents: read-only.
+- Settings choices come back only if `%APPDATA%\FireTabletManager\settings.json` was kept; otherwise set screen hours again and press Save.

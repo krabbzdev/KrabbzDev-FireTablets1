@@ -163,12 +163,18 @@
 
 <div id="hourly"></div>
 
+<script src="tracker-adsb.js"></script>  <!-- optional: window.ADSB_ONLINE_KEY = use online ADS-B instead of a Raspberry Pi -->
+<script src="tracker-settings.js"></script>  <!-- optional: window.TRACKER_LOCAL = screen off hours, sent by Fire Tablet Manager -->
 <script src="tracker-config.js"></script>  <!-- optional: sets window.TRACKER_CFG, the Worker's settings address; missing = settings stay as written below -->
 <script>
 (function () {
   var LAT = 27.9659, LON = -82.8001, TZ = 'America/New_York';
   // Your ADS-B reader (tar1090 / readsb). Distances are worked out from HOME below, not from the antenna.
   var ADSB_URL = 'http://10.3.40.67:8080/data/aircraft.json';
+  // No Raspberry Pi? tracker-adsb.js can set a free FlyItalyADSB key; planes then come from the internet instead.
+  var ONLINE_KEY = window.ADSB_ONLINE_KEY || '';
+  var SOURCE = ONLINE_KEY ? 'Online ADS-B' : 'ADS-B reader';
+  var PLANE_MS = ONLINE_KEY ? 10000 : 2000;   // the free online plan allows 300,000 requests a month
   var DIM_START = 21, DIM_END = 8;   // night mode window, 24-hour clock: 9 PM to 8 AM
   var NIGHT_PCT = 10, DAY_PCT = 100; // screen brightness % at night / during the day
   var USE_MILES = true;           // true = statute miles, false = nautical miles
@@ -181,6 +187,7 @@
   var MAX_ROWS = 4;
   // Map centre and the point 'overhead' is measured from: Congo River Golf, 20060 US Hwy 19 N, Clearwater. Edit to move it.
   var HOME_LAT = 27.9545, HOME_LON = -82.7307;
+  if (ONLINE_KEY) { ADSB_URL = 'https://api.flyitalyadsb.com/v2/lat/' + HOME_LAT + '/lon/' + HOME_LON + '/dist/25'; }   // 25 nautical miles around HOME
   var MAP_SPAN_NM = 13;   // how many nautical miles the map covers top to bottom
   var TILE_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}';
   var DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -260,11 +267,14 @@
   // ---- clock ----
   var manual = null, lastOff = null;   // 'off' / 'on' from the admin page's buttons; cleared when the schedule next changes
   var nightOn = null, hwDim = false, OFF_S = null, OFF_E = null, screenIsOff = false;   // screen-off hours: Fully PLUS only
-  // A touch during the screen-off hours stops Fully's screensaver. Go dark again 10 seconds after the last touch.
-  var darkTimer = null, bound = false, ticks = 0;
+  // A touch during the screen-off hours stops Fully's screensaver. Go dark again DARK_AGAIN seconds after the last touch.
+  // tracker-settings.js (sent by Fire Tablet Manager) can set the off hours and that wait.
+  var LOCAL = window.TRACKER_LOCAL || {};
+  if (typeof LOCAL.offStart === 'number' && typeof LOCAL.offEnd === 'number') { OFF_S = LOCAL.offStart; OFF_E = LOCAL.offEnd; }
+  var DARK_AGAIN = LOCAL.darkAgain || 60, darkTimer = null, bound = false, ticks = 0, lastAsk = 0;
   window.ffDarkAgain = function () {
     clearTimeout(darkTimer);
-    darkTimer = setTimeout(function () { if (screenIsOff) { try { fully.startScreensaver(); } catch (e) { /* no Fully PLUS */ } } }, 10000);
+    darkTimer = setTimeout(function () { darkTimer = null; if (screenIsOff) { try { fully.startScreensaver(); } catch (e) { /* no Fully PLUS */ } } }, DARK_AGAIN * 1000);
   };
   document.addEventListener('touchstart', function () { if (screenIsOff) { window.ffDarkAgain(); } }, false);
 
@@ -282,8 +292,11 @@
     try {
       if (typeof fully !== 'undefined' && fully.startScreensaver) {
         if (!bound && fully.bind) { fully.bind('onScreensaverStop', 'window.ffDarkAgain();'); bound = true; }
-        // every 10 s: still dark? Where Fully cannot say, just ask for the screensaver again.
-        if (++ticks % 10 === 0 && off && screenIsOff && (!fully.isInScreensaver || !fully.isInScreensaver())) { fully.startScreensaver(); }
+        // every 10 s: woken with no countdown running? Start one. Where Fully cannot say, ask again every DARK_AGAIN seconds.
+        if (++ticks % 10 === 0 && off && screenIsOff && !darkTimer) {
+          if (fully.isInScreensaver) { if (!fully.isInScreensaver()) { window.ffDarkAgain(); } }
+          else if (new Date().getTime() - lastAsk >= DARK_AGAIN * 1000) { lastAsk = new Date().getTime(); fully.startScreensaver(); }
+        }
         // Fully's screensaver (black, brightness 0): no Fire lock screen to swipe away in the morning
         if (off && !screenIsOff) { fully.startScreensaver(); screenIsOff = true; } else if (!off && screenIsOff) { fully.stopScreensaver(); screenIsOff = false; nightOn = null; }
       }
@@ -350,6 +363,7 @@
     planesBusy = true;
     var r = new XMLHttpRequest();
     r.open('GET', ADSB_URL, true);
+    if (ONLINE_KEY) { r.setRequestHeader('X-Api-Key', ONLINE_KEY); }
     r.timeout = 6000;
     r.onreadystatechange = function () {
       if (r.readyState !== 4) return;
@@ -357,10 +371,10 @@
       if (r.status >= 200 && r.status < 300) {
         try { renderPlanes(JSON.parse(r.responseText)); }
         catch (e) { planesMsg('ADS-B data error: ' + e.message); }
-      } else { planesMsg('ADS-B reader not reachable (HTTP ' + r.status + ')'); }
+      } else { planesMsg(SOURCE + ' not reachable (HTTP ' + r.status + ')'); }
     };
-    r.ontimeout = function () { planesBusy = false; planesMsg('ADS-B reader timed out'); };
-    r.onerror = function () { planesBusy = false; planesMsg('ADS-B reader not reachable'); };
+    r.ontimeout = function () { planesBusy = false; planesMsg(SOURCE + ' timed out'); };
+    r.onerror = function () { planesBusy = false; planesMsg(SOURCE + ' not reachable'); };
     r.send();
   }
 
@@ -571,11 +585,11 @@
 
   function planesMsg(m) { setText('psub', ''); $('plist').innerHTML = '<div id="pmsg">' + esc(m) + '</div>'; }
   function renderPlanes(d) {
-    lastAircraft = d.aircraft || [];
+    lastAircraft = d.aircraft || d.ac || [];   // tar1090 says aircraft, the online service says ac
     var q;
     for (q = 0; q < lastAircraft.length; q++) annotate(lastAircraft[q]);
     drawMap();
-    var ac = d.aircraft || [], list = [], i, a, within = 0;
+    var ac = d.aircraft || d.ac || [], list = [], i, a, within = 0;
     for (i = 0; i < ac.length; i++) {
       a = ac[i];
       if (typeof a._d === 'number' && (a.seen_pos === undefined || a.seen_pos < 30)) {
@@ -784,7 +798,7 @@
       ctx.fillText(txt, 12, bh2 * 0.70);
     }
     ctx.font = (10 * f) + 'px Roboto, Arial, sans-serif'; ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(255,255,255,0.45)';
-    ctx.fillText('Map: Esri · Planes: your ADS-B receiver', cssW - 6, cssH - 5);
+    ctx.fillText(ONLINE_KEY ? 'Map: Esri · Planes: flyitalyadsb.com (CC BY-SA 4.0)' : 'Map: Esri · Planes: your ADS-B receiver', cssW - 6, cssH - 5);
     setText('radarlabel', 'Live traffic &middot; ' + vis.length + ' in view');
     $('radarlabel').style.display = overheadNow ? 'none' : 'block';
     $('radarcard').style.boxShadow = overheadNow ? '0 0 0 3px #ffd23c, 0 0 28px rgba(255,210,60,0.65)' : 'none';
@@ -808,7 +822,7 @@
   loadCfg(); loadWeather(); loadAlerts(); loadPlanes(); drawMap();
   window.onresize = function () { drawMap(); };
   setInterval(function () { if (overheadNow) drawMap(); }, 400);   // keeps the overhead ring pulsing
-  setInterval(loadPlanes, 2000);
+  setInterval(loadPlanes, PLANE_MS);
   setInterval(loadWeather, 10 * 60 * 1000);
   setInterval(loadAlerts, 5 * 60 * 1000);
   setInterval(loadCfg, 5 * 60 * 1000);

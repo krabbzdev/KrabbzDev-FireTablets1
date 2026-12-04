@@ -155,12 +155,12 @@ else if (!window.FEED) { window.FEED = location.origin + '/photos.json' + locati
   var manual = null, lastOff = null; // 'off' / 'on' from the admin page's buttons; cleared when the schedule next changes
   var lastPct = null; // brightness last sent to Fully; setting it again would wake the screensaver
   var OFF_START = null, OFF_END = null, screenIsOff = false; // screen-off hours (Fully PLUS only); both must be set
-  // A touch during the dark hours stops Fully's screensaver. Go dark again 10 seconds after the last touch.
+  // A touch during the dark hours stops Fully's screensaver. Go dark again DARK_AGAIN seconds after the last touch.
   // Three ways in, because not every Fully version has all of them: Fully's own event, a page touch, and the 10 s check below.
-  var darkTimer = null, bound = false;
+  var DARK_AGAIN = 60, darkTimer = null, bound = false, lastAsk = 0;
   window.ffDarkAgain = function () {
     clearTimeout(darkTimer);
-    darkTimer = setTimeout(function () { if (screenIsOff && window.fully) { window.fully.startScreensaver(); } }, 10000);
+    darkTimer = setTimeout(function () { darkTimer = null; if (screenIsOff && window.fully) { window.fully.startScreensaver(); } }, DARK_AGAIN * 1000);
   };
   document.addEventListener('touchstart', function () { if (screenIsOff) { window.ffDarkAgain(); } }, false);
 
@@ -171,8 +171,11 @@ else if (!window.FEED) { window.FEED = location.origin + '/photos.json' + locati
     if (off !== lastOff) { manual = null; lastOff = off; }
     if (manual) { off = manual === 'off'; }
     if (f && typeof f.startScreensaver === 'function') { // Fully's screensaver (set it to a black wallpaper at brightness 0): no Fire lock screen to swipe away in the morning
-      // Still dark? Where Fully cannot say, just ask for the screensaver again.
-      if (off && screenIsOff && (typeof f.isInScreensaver !== 'function' || !f.isInScreensaver())) { f.startScreensaver(); }
+      // Woken with no countdown running? Start one. Where Fully cannot say, ask for the screensaver again every DARK_AGAIN seconds.
+      if (off && screenIsOff && !darkTimer) {
+        if (typeof f.isInScreensaver === 'function') { if (!f.isInScreensaver()) { window.ffDarkAgain(); } }
+        else if (new Date().getTime() - lastAsk >= DARK_AGAIN * 1000) { lastAsk = new Date().getTime(); f.startScreensaver(); }
+      }
       if (off && !screenIsOff) { f.startScreensaver(); screenIsOff = true; } else if (!off && screenIsOff) { f.stopScreensaver(); screenIsOff = false; lastPct = null; }
     }
     var night = DIM_START > DIM_END ? (h >= DIM_START || h < DIM_END) : (h >= DIM_START && h < DIM_END);
@@ -188,6 +191,7 @@ else if (!window.FEED) { window.FEED = location.origin + '/photos.json' + locati
     o = o || {};
     DIM_START = o.dimStart != null ? o.dimStart : 20; DIM_END = o.dimEnd != null ? o.dimEnd : 8;
     OFF_START = o.offStart != null ? o.offStart : null; OFF_END = o.offEnd != null ? o.offEnd : null;
+    DARK_AGAIN = o.darkAgain || 60;
     NIGHT_PCT = o.nightPct || 10; DAY_PCT = o.dayPct || 80; SHOW_LABEL = o.showLabel !== false;
     var m = $('bmsg'); m.textContent = o.message || ''; m.style.display = o.message ? 'block' : 'none';
     var sec = o.seconds || 30;
@@ -225,7 +229,7 @@ else if (!window.FEED) { window.FEED = location.origin + '/photos.json' + locati
   // Copy on the tablet: dark 9 PM to 8 AM, unless photos.js brought settings chosen in Fire Tablet Manager.
   function localSettings() {
     var s = window.SETTINGS || {};
-    return { offStart: s.offStart != null ? s.offStart : 21, offEnd: s.offEnd != null ? s.offEnd : 8, seconds: s.seconds };
+    return { offStart: s.offStart != null ? s.offStart : 21, offEnd: s.offEnd != null ? s.offEnd : 8, darkAgain: s.darkAgain, seconds: s.seconds };
   }
   if (!tick) { applySettings(location.protocol === 'file:' ? localSettings() : {}); } // no feed (or feed not answered yet): defaults
   applyDim(); setInterval(applyDim, 10000);

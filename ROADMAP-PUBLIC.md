@@ -5,18 +5,12 @@ Goal (owner, 2026-12-04): a public product with **Tablet Options**, a list that 
 2. **Flight and Weather Tracker** (needs a Raspberry Pi, see below)
 
 ## iCloud needs a Windows helper
-**Shared iCloud Photo Frame needs a helper app on a Windows PC to do the sync.** The tablet cannot fetch the album by itself. The helper is Fire Tablet Manager: the PC must be on the same network as the tablet, switched on with someone signed in at 3 AM (or it runs when the PC is next on), and have Node.js. Say this up front in the public README and setup guide.
+**Shared iCloud Photo Frame needs a helper app on a Windows PC to do the sync.** The tablet cannot fetch the album by itself. The helper is KrabbzDev-FireTabletMonitor: the PC must be on the same network as the tablet, switched on with someone signed in at 3 AM (or it runs when the PC is next on), and have Node.js. Say this up front in the public README and setup guide.
 
 ## Flight tracker needs a Raspberry Pi
-**Flight and Weather Tracker requires a Raspberry Pi running as an ADS-B receiver** (tar1090 feed) on the same network as the tablet. Online ADS-B instead of a Pi is not built or tested. The page reads the Pi's `aircraft.json` every 2 seconds. Say this up front in the public README and setup guide.
+**Flight and Weather Tracker requires a Raspberry Pi running as an ADS-B receiver** (tar1090 feed) on the same network as the tablet, or a free online ADS-B key (built 2026-12-04, not yet tried with a real key or on the tablet; see `flight-tracker/tracker-adsb.example.js`). The page reads the Pi's `aircraft.json` every 2 seconds. Say this up front in the public README and setup guide.
 
-**Could it use online ADS-B instead?** Possibly, with a code change. Web search on 2026-12-04, third-party pages, nothing tried:
-- adsb.fi: free, no key, personal non-commercial use, 1 request per second ([source](https://github.com/cpaczek/skylight)).
-- adsb.lol: free, no key today; one report says about 500 requests a day per address ([source](https://argosatlas.com/en/blog/airplanes-live/)). Too few for frequent refresh.
-- airplanes.live: reported feeder-only since August 2026 (same source).
-- ADS-B Exchange: paid.
-
-Before building it: read each provider's own terms, and test that the old Android 5 tablet can call it from a `file://` page.
+**Online ADS-B instead of a Pi (built 2026-12-04, untested with a real key):** the page uses FlyItaly ADSB when `tracker-adsb.js` holds a key (free key, 30 requests a minute, data CC BY-SA 4.0, refresh every 10 s). Chosen because adsb.fi and adsb.lol do not allow a web page to read them, and airplanes.live and adsb.one refused. Still to check: a real key, and whether the Android 5 tablet accepts the site's certificate.
 
 ## Wall mount (recommended)
 Link to the [MakerWorld model](https://makerworld.com/en/models/684985-fire-hd-10-gen-9-2019-tablet-wall-mount); do not bundle its files (CC BY-NC-SA 4.0 is non-commercial). Fit notes are in the main README.
@@ -36,5 +30,5 @@ Its files and history hold home network addresses, the home map location, a Wind
 - License, privacy note, setup guide for Fully Kiosk (PLUS features).
 - Code signing is optional; without it Windows warns on install.
 
-## Open decision
-One app with all Tablet Options (recommended), or separate downloads.
+## Decided (2026-12-04)
+One app with all Tablet Options, not separate downloads (owner left the choice to Claude).

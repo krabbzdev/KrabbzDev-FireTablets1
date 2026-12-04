@@ -1,5 +1,5 @@
-# Builds the Fire Tablet Manager installer on Windows, tries it, and publishes it as a release in this private repo.
-name: Build Fire Tablet Manager
+# Builds the KrabbzDev-FireTabletMonitor installer on Windows, tries it, and publishes it as a release in this private repo.
+name: Build KrabbzDev-FireTabletMonitor
 
 on:
   workflow_dispatch:
@@ -9,6 +9,8 @@ on:
       - "native-app/**"
       - "photo-frame/sync.js"
       - "photo-frame/worker/public/frame.html"
+      - "photo-frame/worker/public/tracker.html"
+      - "photo-frame/send-tracker.js"
       - ".github/workflows/build.yml"
 
 concurrency:
@@ -26,6 +28,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Test the sync script
+        shell: powershell
+        run: |
+          node photo-frame\sync.test.js
+          if ($LASTEXITCODE -ne 0) { throw 'sync tests failed' }
+
       - name: Build and test
         shell: powershell
         run: .\native-app\build.ps1 -Version $env:VERSION
@@ -34,11 +42,11 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          $msi = (Resolve-Path "native-app\dist\FireTabletManager-$env:VERSION.msi").Path
+          $msi = (Resolve-Path "native-app\dist\KrabbzDev-FireTabletMonitor-$env:VERSION.msi").Path
           $p = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Install failed: $($p.ExitCode)" }
           $dir = "$env:LOCALAPPDATA\Programs\FireTabletManager"
-          foreach ($f in 'FireTabletManager.exe', 'sync\sync.js', 'sync\frame.html') { if (-not (Test-Path "$dir\$f")) { throw "Missing $f" } }
+          foreach ($f in 'FireTabletManager.exe', 'sync\sync.js', 'sync\frame.html', 'sync\tracker.html', 'sync\send-tracker.js') { if (-not (Test-Path "$dir\$f")) { throw "Missing $f" } }
           if (-not (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').FireTabletManager) { throw 'Start with Windows not set' }
 
           .\native-app\build\TaskTest.exe missing
@@ -64,5 +72,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v$env:VERSION" "native-app\dist\FireTabletManager-$env:VERSION.msi" --title "Fire Tablet Manager $env:VERSION" --notes "Download the .msi and run it."
+          # What's new: the commit message, without the sign-off lines.
+          $notes = (git log -1 --pretty=%B) | Where-Object { $_ -notmatch '^(Co-Authored-By|Claude-Session):' }
+          ($notes + '' + 'To install by hand: download the .msi and run it.') | Set-Content notes.md -Encoding utf8
+          gh release create "v$env:VERSION" "native-app\dist\KrabbzDev-FireTabletMonitor-$env:VERSION.msi" --title "KrabbzDev-FireTabletMonitor $env:VERSION" --notes-file notes.md
           if ($LASTEXITCODE -ne 0) { throw 'Release failed' }

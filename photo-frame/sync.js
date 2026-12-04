@@ -30,6 +30,7 @@ function frameSettings(dir) {
     var ok = function (v, lo, hi) { return typeof v === 'number' && v % 1 === 0 && v >= lo && v <= hi; };
     if (ok(s.offStart, 0, 23) && ok(s.offEnd, 0, 23)) { out.offStart = s.offStart; out.offEnd = s.offEnd; }
     if (ok(s.seconds, 5, 3600)) { out.seconds = s.seconds; }
+    if (ok(s.darkAgain, 10, 3600)) { out.darkAgain = s.darkAgain; }
   } catch (e) { /* no file: defaults */ }
   return out;
 }
@@ -163,10 +164,11 @@ function myIp() { // this PC's address on the tablet's network
 }
 
 // Serve the zip, ask the tablet to download and unpack it (trying the folder in the forms Fully accepts), wait until it has the whole file.
-function push(zipBuf) {
+function push(zipBuf, to) { // to = { ip, id, dirs } to send somewhere other than the photo folder
+  if (to) { TABLET = to.ip; PW_ID = to.id; }
   var pw; try { pw = JSON.parse(fs.readFileSync(PW_FILE, 'utf8'))[PW_ID]; } catch (e) { /* none */ }
   var q = pw ? 'password=' + encodeURIComponent(pw) + '&' : ''; // no saved password: the tablet has none set
-  var DIRS = [DEST, '/sdcard/' + DEST, '/storage/emulated/0/' + DEST], fetched = false, srv;
+  var DIRS = (to && to.dirs) || [DEST, '/sdcard/' + DEST, '/storage/emulated/0/' + DEST], fetched = false, srv;
   var sent = new Promise(function (ok) { srv = http.createServer(function (req, res) {
     res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': zipBuf.length });
     res.end(zipBuf, function () { fetched = true; ok(); });
@@ -182,13 +184,14 @@ function push(zipBuf) {
           last = (await r.text()).slice(0, 160);
           console.log('Folder "' + DIRS[i] + '": tablet answered HTTP ' + r.status + ' ' + last);
           if (r.ok && !/"status"\s*:\s*"Error"/i.test(last)) {
-            await Promise.race([sent, wait(120000)]); await wait(3000); // let it finish unpacking
+            var patience; await Promise.race([sent, new Promise(function (r) { patience = setTimeout(r, 120000); })]); clearTimeout(patience); // or the script lingers
+            await wait(3000); // let it finish unpacking
             clearTimeout(timer); srv.close();
-            if (!fetched) { return reject(new Error('The tablet said OK but never downloaded the zip.')); }
+            if (!fetched) { return reject(new Error('The tablet said OK but never downloaded the file.')); }
             return resolve(DIRS[i]);
           }
         }
-        throw new Error('The tablet refused the photos every way I tried: ' + last + '\nLook at the tablet screen: if it asks for permission to access files, tap Allow, then run this again.');
+        throw new Error('The tablet refused the files every way I tried: ' + last + '\nLook at the tablet screen: if it asks for permission to access files, tap Allow, then run this again.');
       } catch (e) { clearTimeout(timer); srv.close(); reject(e.cause ? new Error('Cannot reach the tablet at ' + TABLET + ': ' + e.message) : e); }
     });
   });

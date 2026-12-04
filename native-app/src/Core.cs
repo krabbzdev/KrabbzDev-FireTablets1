@@ -19,6 +19,7 @@ namespace FireTabletManager
         public string Name { get; set; }
         public string Ip { get; set; }
         public string Role { get; set; } // photos, tracker, other
+        public string Model { get; set; } // type of tablet, filled in the first time it answers
         public override string ToString() { return Name + " (" + Ip + ")"; }
     }
 
@@ -40,6 +41,118 @@ namespace FireTabletManager
         {
             int i = Array.FindIndex(All, o => o.Key == key);
             return i >= 0 ? i : All.Length - 1;
+        }
+    }
+
+    // The choices made in Settings. Saved in settings.json next to the tablet list.
+    public class AppSettings
+    {
+        public string Appearance { get; set; }      // windows, light, dark
+        public bool OpenAtSignIn { get; set; }
+        public bool NoStartWithWindows { get; set; } // remembered so an update does not switch it back on
+        public bool NotifyOnFail { get; set; }
+        public bool AutoUpdate { get; set; }
+        public int CheckHours { get; set; }
+        public int DarkFrom { get; set; }           // photo frame: screen off from this hour...
+        public int DarkUntil { get; set; }          // ...until this one. The same hour twice = never off.
+        public int PhotoSeconds { get; set; }
+        public int DarkAgainSeconds { get; set; }   // after a touch in the off hours
+        public int SyncHour { get; set; }           // when the photo sync job runs on this PC
+        public int SyncMinute { get; set; }
+        public string SyncDays { get; set; }        // "" = every day, else "Mon,Wed,Fri"
+        public static readonly string[] DayNames = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" };
+        static readonly string[] LongDays = { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" };
+
+        public bool[] Days()
+        {
+            var on = new bool[7];
+            var picked = (SyncDays ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+            for (int i = 0; i < 7; i++) on[i] = picked.Length == 0 || Array.IndexOf(picked, DayNames[i]) >= 0;
+            return on;
+        }
+
+        // The longest wait between two runs, in hours: how long without a sync is still normal.
+        public int LongestGapHours()
+        {
+            var on = Days(); int longest = 1, gap = 0;
+            for (int i = 0; i < 14; i++) { gap++; if (on[i % 7]) { if (gap > longest && i >= 7) longest = gap; gap = 0; } }
+            return longest * 24;
+        }
+
+        // The trigger part of the PowerShell that registers the job. Built only from numbers and fixed day names.
+        public string TriggerScript()
+        {
+            string at = SyncHour.ToString("00") + ":" + SyncMinute.ToString("00");
+            var on = Days(); var names = new List<string>();
+            for (int i = 0; i < 7; i++) if (on[i]) names.Add(LongDays[i]);
+            return names.Count == 7 ? "New-ScheduledTaskTrigger -Daily -At '" + at + "'" : "New-ScheduledTaskTrigger -Weekly -DaysOfWeek " + string.Join(",", names.ToArray()) + " -At '" + at + "'";
+        }
+
+        public string ScheduleText()
+        {
+            var time = new DateTime(2000, 1, 1, SyncHour, SyncMinute, 0).ToString("h:mm tt");
+            return (string.IsNullOrEmpty(SyncDays) ? "every day" : SyncDays.Replace(",", ", ")) + " at " + time;
+        }
+
+        public AppSettings()
+        {
+            Appearance = "windows"; NotifyOnFail = true; AutoUpdate = true; CheckHours = 24;
+            DarkFrom = 21; DarkUntil = 8; PhotoSeconds = 30; DarkAgainSeconds = 60; SyncHour = 3; SyncDays = "";
+        }
+
+        static string DefaultFile { get { return Path.Combine(Store.DataDir, "settings.json"); } }
+
+        public AppSettings Clean()
+        {
+            if (Appearance != "light" && Appearance != "dark") Appearance = "windows";
+            if (CheckHours < 1 || CheckHours > 168) CheckHours = 24;
+            if (DarkFrom < 0 || DarkFrom > 23) DarkFrom = 21;
+            if (DarkUntil < 0 || DarkUntil > 23) DarkUntil = 8;
+            if (PhotoSeconds < 5 || PhotoSeconds > 3600) PhotoSeconds = 30;
+            if (DarkAgainSeconds < 10 || DarkAgainSeconds > 3600) DarkAgainSeconds = 60;
+            if (SyncHour < 0 || SyncHour > 23) SyncHour = 3;
+            if (SyncMinute < 0 || SyncMinute > 59) SyncMinute = 0;
+            var kept = new List<string>();
+            foreach (var d in DayNames) if (Array.IndexOf((SyncDays ?? "").Split(','), d) >= 0) kept.Add(d);
+            SyncDays = kept.Count == 7 ? "" : string.Join(",", kept.ToArray());
+            return this;
+        }
+
+        public static AppSettings Load(string file = null)
+        {
+            try { return (new JavaScriptSerializer().Deserialize<AppSettings>(File.ReadAllText(file ?? DefaultFile)) ?? new AppSettings()).Clean(); }
+            catch (Exception) { return new AppSettings(); }
+        }
+
+        public void Save(string file = null)
+        {
+            file = file ?? DefaultFile;
+            Directory.CreateDirectory(Path.GetDirectoryName(file));
+            File.WriteAllText(file, new JavaScriptSerializer().Serialize(Clean()));
+        }
+
+        // What sync.js reads (frame-settings.json).
+        public string FrameJson()
+        {
+            Clean();
+            return "{\"offStart\":" + DarkFrom + ",\"offEnd\":" + DarkUntil + ",\"seconds\":" + PhotoSeconds + ",\"darkAgain\":" + DarkAgainSeconds + "}";
+        }
+
+        // What the tracker page reads (tracker-settings.js).
+        public string TrackerScript()
+        {
+            Clean();
+            return "window.TRACKER_LOCAL = {\"offStart\":" + DarkFrom + ",\"offEnd\":" + DarkUntil + ",\"darkAgain\":" + DarkAgainSeconds + "};\n";
+        }
+    }
+
+    public static class Releases
+    {
+        // True when the release tag (like v1.0.7) is newer than the running version (like 1.0.5).
+        public static bool IsNewer(string tag, string current)
+        {
+            Version latest, mine;
+            return Version.TryParse((tag ?? "").TrimStart('v', 'V'), out latest) && Version.TryParse(current, out mine) && latest > mine;
         }
     }
 
@@ -112,6 +225,8 @@ namespace FireTabletManager
 
     public static class Fully
     {
+        public static bool NeedsLogin(string message) { return (message ?? "").IndexOf("login", StringComparison.OrdinalIgnoreCase) >= 0; }
+
         public static string Url(string ip, string cmd, string password, IDictionary<string, string> args)
         {
             var url = new StringBuilder("http://" + ip + ":2323/" + cmd + "?type=json");
@@ -160,6 +275,26 @@ namespace FireTabletManager
             return Parse(Encoding.UTF8.GetString(Bytes(t, cmd, args)));
         }
 
+        // The type of tablet, from the model code it reports (Amazon's "Identify Fire Tablet Devices" list).
+        public static string TabletType(IDictionary<string, object> info)
+        {
+            object v;
+            if (!info.TryGetValue("deviceModel", out v) && !info.TryGetValue("model", out v)) return null;
+            string code = (v ?? "").ToString().Trim();
+            if (code.Length == 0) return null;
+            string name;
+            return Models.TryGetValue(code.ToUpperInvariant(), out name) ? name : code;
+        }
+
+        static readonly Dictionary<string, string> Models = new Dictionary<string, string> {
+            { "KFSNWI", "Fire Max 11 (2023)" },
+            { "KFTUWI", "Fire HD 10 (2023)" }, { "KFTRWI", "Fire HD 10 (2021)" }, { "KFTRPWI", "Fire HD 10 Plus (2021)" },
+            { "KFMAWI", "Fire HD 10 (2019)" }, { "KFSUWI", "Fire HD 10 (2017, 7th gen)" },
+            { "KFRASWI", "Fire HD 8" }, { "KFRAPWI", "Fire HD 8" }, { "KFRAWI", "Fire HD 8 (2022)" }, { "KFONWI", "Fire HD 8 (2020)" },
+            { "KFKAWI", "Fire HD 8 (2018)" }, { "KFDOWI", "Fire HD 8 (2017)" }, { "KFGIWI", "Fire HD 8 (2016)" },
+            { "KFQUWI", "Fire 7 (2022)" }, { "KFMUWI", "Fire 7 (2019)" }, { "KFAUWI", "Fire 7 (2017)" }
+        };
+
         public static string Describe(IDictionary<string, object> info)
         {
             var bits = new List<string>();
@@ -207,7 +342,7 @@ namespace FireTabletManager
 
     public static class SyncJudge
     {
-        const int StaleHours = 26;
+        public static int StaleHours = 26; // the longest normal wait between runs, plus 2 hours
         static string When(DateTime t) { return t.ToString("ddd MMM d, h:mm tt"); }
 
         public static Verdict Judge(JobInfo job, ManualRun manual, DateTime now)
@@ -241,8 +376,23 @@ namespace FireTabletManager
     {
         public static bool IsValid(string link)
         {
-            return Regex.IsMatch((link ?? "").Trim(), @"^https://(www\.)?icloud\.com/sharedalbum/(?:[a-z-]+/)?#[A-Za-z0-9]{10,}$", RegexOptions.IgnoreCase);
+            return Regex.IsMatch((link ?? "").Trim(), @"^https://(www\.)?icloud\.com/sharedalbum/(?:[a-z-]+/)?#[A-Za-z0-9_-]{10,}$", RegexOptions.IgnoreCase);
         }
+        // Why a pasted link was refused, without repeating the link.
+        public static string Why(string link)
+        {
+            string s = (link ?? "").Trim();
+            string how = "\n\nTo get the right one: in Photos open the shared album, tap the people icon, turn on Public Website, then Share Link. It looks like https://www.icloud.com/sharedalbum/# followed by a code.";
+            if (s.Length == 0) return "Paste the link first.";
+            if (Regex.IsMatch(s, @"^https://share\.icloud\.com/|icloud\.com/photos", RegexOptions.IgnoreCase))
+                return "That is an iCloud Link to some photos, not a shared album's public website link. The sync cannot read that kind." + how;
+            if (Regex.IsMatch(s, @"icloud\.com/sharedalbum", RegexOptions.IgnoreCase))
+                return "That is a shared album link, but the part after the # does not look like an album code (letters, numbers, - and _ with no spaces). Part of it may be missing." + how;
+            if (!Regex.IsMatch(s, @"^https://", RegexOptions.IgnoreCase))
+                return "That does not start with https://, so part of the link may be missing." + how;
+            return "That is not an iCloud shared album link." + how;
+        }
+
         public static string HideLinks(string text)
         {
             return Regex.Replace(text ?? "", @"https?://\S*(sharedalbum|sharedstreams|icloud)\S*", "[iCloud link hidden]", RegexOptions.IgnoreCase);

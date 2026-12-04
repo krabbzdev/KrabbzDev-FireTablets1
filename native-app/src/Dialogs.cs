@@ -89,6 +89,44 @@ namespace FireTabletManager
             return changed;
         }
 
+        // Asks for the tablet's Remote Admin password, tries it, and keeps it on this PC only if the tablet accepts it.
+        public static bool LogIn(IWin32Window owner, Tablet tablet)
+        {
+            using (var form = Ui.Dialog("Log in to " + tablet.Name, 460, 220))
+            {
+                var password = Ui.Box(400); password.UseSystemPasswordChar = true;
+                var show = new CheckBox { Text = "Show it", AutoSize = true };
+                show.CheckedChanged += (s, e) => password.UseSystemPasswordChar = !show.Checked;
+                var status = Ui.Label("On the tablet: Fully Kiosk settings > Remote Administration.", true);
+                status.MaximumSize = new System.Drawing.Size(420, 0);
+                var ok = Ui.Button("Log in", null, true);
+                ok.Click += async (s, e) =>
+                {
+                    if (password.Text.Length == 0) return;
+                    ok.Enabled = false; status.Text = "Checking...";
+                    string old = Store.Password(tablet.Id), typed = password.Text;
+                    try
+                    {
+                        Store.SavePassword(tablet.Id, typed);
+                        await Task.Run(() => Fully.Json(tablet, "getDeviceInfo", null));
+                        form.DialogResult = DialogResult.OK;
+                    }
+                    catch (Exception ex)
+                    {
+                        try { Store.SavePassword(tablet.Id, old ?? ""); } catch (Exception) { }
+                        if (form.IsDisposed) return;
+                        status.Text = Fully.NeedsLogin(ex.Message) ? "The tablet did not accept that password." : ex.Message;
+                        ok.Enabled = true;
+                    }
+                };
+                var body = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, Padding = new Padding(18), WrapContents = false };
+                body.Controls.AddRange(new Control[] { Ui.Label("Remote Admin password"), password, show, status, ok });
+                form.Controls.Add(body);
+                form.AcceptButton = ok;
+                return form.ShowDialog(owner) == DialogResult.OK;
+            }
+        }
+
         // The saved link is never shown again: pasting a new one replaces it.
         public static bool AlbumLink(IWin32Window owner)
         {
@@ -100,7 +138,7 @@ namespace FireTabletManager
                 var save = Ui.Button("Save", null, true);
                 save.Click += (s, e) =>
                 {
-                    if (!Album.IsValid(link.Text)) { MessageBox.Show(form, "That is not an iCloud shared album link. It looks like https://www.icloud.com/sharedalbum/#..."); return; }
+                    if (!Album.IsValid(link.Text)) { MessageBox.Show(form, Album.Why(link.Text)); return; }
                     try { Sync.SaveAlbum(link.Text); form.DialogResult = DialogResult.OK; }
                     catch (Exception ex) { MessageBox.Show(form, "Could not save: " + ex.Message); }
                 };

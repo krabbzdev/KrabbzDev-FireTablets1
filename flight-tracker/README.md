@@ -6,7 +6,7 @@ An always-on kiosk for an old Amazon Fire HD 10 (7th gen, Fire OS 5.7.1.0 / Andr
 One static file, `flighttracker.html` (no server, no build step). It shows current weather and a 5-day forecast, NWS alerts, a live plane map from a home tar1090 feed, and a full-screen card (route, airline, aircraft type, photo) for planes overhead. Dims at night.
 
 ## Where it runs
-**Flight and Weather Tracker requires a Raspberry Pi running as an ADS-B receiver** (tar1090 feed) on the same network as the tablet. Online ADS-B instead of a Pi is not built or tested. See [online ADS-B notes](../ROADMAP-PUBLIC.md#flight-tracker-needs-a-raspberry-pi).
+**Flight and Weather Tracker requires a Raspberry Pi running as an ADS-B receiver** (tar1090 feed) on the same network as the tablet, or a free online ADS-B key (built 2026-12-04, not yet tried with a real key or on the tablet; see `flight-tracker/tracker-adsb.example.js`). See [online ADS-B notes](../ROADMAP-PUBLIC.md#flight-tracker-needs-a-raspberry-pi).
 
 On the Fire tablet, inside Fully Kiosk Browser (start URL `file:///sdcard/flighttracker.html`). It needs the home network to reach the ADS-B feed.
 

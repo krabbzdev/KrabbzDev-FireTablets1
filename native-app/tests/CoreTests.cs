@@ -1,3 +1,4 @@
+using System.IO;
 // Run by build.ps1 before the installer is made. Prints failures and exits non-zero.
 using System;
 using System.Collections.Generic;
@@ -33,10 +34,19 @@ static class CoreTests
         Check(Fully.IsLocked("remoteAdmin") && !Fully.IsLocked("startURL"), "locked keys");
         try { Fully.Parse("{\"status\":\"Error\",\"statustext\":\"Please login\"}"); Check(false, "tablet error raised"); }
         catch (Exception e) { Check(e.Message == "Tablet says: Please login", "tablet error text"); }
+        Check(Fully.TabletType(new Dictionary<string, object> { { "deviceModel", "KFSNWI" } }) == "Fire Max 11 (2023)", "tablet type");
+        Check(Fully.TabletType(new Dictionary<string, object> { { "deviceModel", "ABC1" } }) == "ABC1" && Fully.TabletType(new Dictionary<string, object>()) == null, "unknown tablet type");
+        Check(Fully.NeedsLogin("Tablet says: Please login") && !Fully.NeedsLogin("The tablet did not answer."), "login needed");
         var info = new Dictionary<string, object> { { "batteryLevel", 88 }, { "isPlugged", true }, { "isInScreensaver", true } };
         Check(Fully.Describe(info) == "Battery 88%, charging  |  screen dark", "device summary");
 
         Check(Album.IsValid("https://www.icloud.com/sharedalbum/#B0FAKEFAKEFAKE") && !Album.IsValid("https://example.com/#B0FAKEFAKEFAKE") && !Album.IsValid("hello"), "album link check");
+        Check(Album.IsValid("https://www.icloud.com/sharedalbum/#D2FAKEfake-FAKE_fake0123456789"), "long album link");
+        var sched = new AppSettings(); sched.Clean();
+        Check(sched.TriggerScript() == "New-ScheduledTaskTrigger -Daily -At '03:00'" && sched.LongestGapHours() == 24, "daily schedule");
+        sched.SyncDays = "Fri,Mon,bad';x"; sched.SyncHour = 22; sched.SyncMinute = 30; sched.Clean();
+        Check(sched.SyncDays == "Mon,Fri" && sched.TriggerScript() == "New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Friday -At '22:30'" && sched.LongestGapHours() == 96, "weekly schedule " + sched.TriggerScript() + sched.LongestGapHours());
+        Check(Album.Why("https://share.icloud.com/photos/0abc").Contains("iCloud Link") && Album.Why("https://www.icloud.com/sharedalbum/#ab cd!").Contains("missing") && !Album.Why("https://www.icloud.com/sharedalbum/#ab cd!").Contains("ab cd"), "album link reasons");
         Check(Album.HideLinks("x https://www.icloud.com/sharedalbum/#B0FAKE y") == "x [iCloud link hidden] y", "album link hidden");
 
         var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -44,6 +54,19 @@ static class CoreTests
         var hits = Scanner.Scan("127.0.0", ((IPEndPoint)listener.LocalEndpoint).Port);
         listener.Stop();
         Check(hits.Contains("127.0.0.1"), "scan finds a listening address");
+
+        Check(Releases.IsNewer("v1.0.10", "1.0.9") && !Releases.IsNewer("v1.0.9", "1.0.9") && !Releases.IsNewer("v1.0.8", "1.0.9") && !Releases.IsNewer("latest", "1.0.9"), "newer release");
+        var file = Path.Combine(Path.GetTempPath(), "ftm-settings-test.json");
+        File.Delete(file);
+        var fresh = AppSettings.Load(file);
+        Check(fresh.AutoUpdate && fresh.NotifyOnFail && fresh.DarkFrom == 21 && fresh.DarkUntil == 8 && fresh.PhotoSeconds == 30, "default settings");
+        fresh.DarkFrom = 23; fresh.DarkUntil = 6; fresh.PhotoSeconds = 45; fresh.Save(file);
+        Check(AppSettings.Load(file).FrameJson() == "{\"offStart\":23,\"offEnd\":6,\"seconds\":45,\"darkAgain\":60}", "settings saved and read back");
+        Check(AppSettings.Load(file).TrackerScript() == "window.TRACKER_LOCAL = {\"offStart\":23,\"offEnd\":6,\"darkAgain\":60};\n", "tracker settings script");
+        File.WriteAllText(file, "{\"DarkFrom\":99,\"PhotoSeconds\":0,\"Appearance\":\"pink\"}");
+        var odd = AppSettings.Load(file);
+        Check(odd.DarkFrom == 21 && odd.PhotoSeconds == 30 && odd.Appearance == "windows" && odd.AutoUpdate, "odd settings fall back");
+        File.Delete(file);
 
         Console.WriteLine(failed == 0 ? "All tests passed." : failed + " test(s) failed.");
         return failed;

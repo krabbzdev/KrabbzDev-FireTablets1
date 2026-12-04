@@ -23,6 +23,7 @@ namespace FireTabletManager
             Text = "Admin: " + tablet.Name;
             ClientSize = new Size(740, 640);
             StartPosition = FormStartPosition.CenterParent;
+            Ui.TitleBar(this);
             BackColor = Ui.Back; ForeColor = Ui.Ink; Font = new Font("Segoe UI", 9f);
 
             var url = Ui.Box(400);
@@ -56,6 +57,7 @@ namespace FireTabletManager
             // The plane tracker lives in its tablet's browser storage, so it gets no clear-cache button.
             if (tablet.Role != "tracker") buttons.Controls.Add(Ui.Button("Clear cache", async () => { if (Ui.Confirm(this, "Clear the browser cache?")) await Send("Clear cache", "clearCache", null); }));
             top.Controls.Add(buttons);
+            top.Controls.Add(Ui.Row(Ui.Button("Open the tablet's own admin page", () => SettingsForm.Open("http://" + tablet.Ip + ":2323/"))));
             top.Controls.Add(Ui.Row(Ui.Label("Remote Admin password"), password, Ui.Button("Save on this PC", () =>
             {
                 if (password.Text.Length == 0) return;

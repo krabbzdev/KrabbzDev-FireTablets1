@@ -29,5 +29,20 @@ var sync = require('./sync.js');
   assert.deepStrictEqual(sync.frameSettings(dir), { offStart: 23, offEnd: 6, seconds: 45 });
   fs.writeFileSync(path.join(dir, 'frame-settings.json'), '{"offStart":99,"offEnd":6,"seconds":"<script>"}');
   assert.deepStrictEqual(sync.frameSettings(dir), {});
+  // send-tracker: a fake tablet that fetches the file it is told to load
+  var http = require('http'), send = require('./send-tracker.js');
+  fs.writeFileSync(path.join(dir, 'tracker.html'), '<html>tracker</html>');
+  fs.writeFileSync(path.join(dir, 'tracker-settings.js'), 'window.TRACKER_LOCAL = {};');
+  assert.deepStrictEqual(send.files(dir).map(function (f) { return f.name; }), ['flighttracker.html', 'tracker-settings.js']);
+  var asked;
+  global.fetch = async function (url) {
+    asked = new URL(url);
+    await new Promise(function (ok, bad) { http.get(asked.searchParams.get('url').replace(/\/\/[^:]+:/, '//127.0.0.1:'), function (res) { res.resume(); res.on('end', ok); }).on('error', bad); });
+    return { ok: true, status: 200, text: async function () { return '{"status":"OK"}'; } };
+  };
+  var where = await sync.push(sync.zip(send.files(dir)), { ip: '10.9.9.9', id: 'nobody', dirs: ['/sdcard'] });
+  assert.strictEqual(where, '/sdcard');
+  assert.strictEqual(asked.host, '10.9.9.9:2323');
+  assert.strictEqual(asked.searchParams.get('dir'), '/sdcard');
   console.log('sync tests passed');
 }()).catch(function (e) { console.error(e); process.exit(1); });

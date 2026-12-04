@@ -12,10 +12,14 @@ namespace FireTabletManager
         public static readonly Color Blue = Color.FromArgb(0, 72, 254);
         public static readonly Color Navy = Color.FromArgb(3, 60, 116);
         public static readonly Color Sky = Color.FromArgb(108, 196, 245);
-        public static readonly bool Dark = ReadDark();
+        public static bool Dark = ReadDark();
+        // Settings can force Light or Dark; "windows" follows Windows.
+        public static void Appearance(string choice) { Dark = choice == "dark" || (choice != "light" && ReadDark()); }
         public static Color Back { get { return Dark ? Color.FromArgb(7, 18, 31) : Color.FromArgb(244, 247, 252); } }
         public static Color Card { get { return Dark ? Color.FromArgb(14, 29, 49) : Color.White; } }
         public static Color Ink { get { return Dark ? Color.FromArgb(232, 240, 251) : Color.FromArgb(13, 27, 46); } }
+        public static Color Soft { get { return Dark ? Color.FromArgb(28, 49, 78) : Color.FromArgb(232, 238, 248); } }
+        public static Color Line { get { return Dark ? Color.FromArgb(33, 54, 84) : Color.FromArgb(221, 229, 242); } }
         public static Color Mute { get { return Dark ? Color.FromArgb(147, 166, 192) : Color.FromArgb(90, 107, 130); } }
 
         static bool ReadDark()
@@ -40,25 +44,86 @@ namespace FireTabletManager
             using (var bmp = new Bitmap(32, 32))
             {
                 using (var g = Graphics.FromImage(bmp))
-                using (var fill = new SolidBrush(ColorOf(light)))
-                using (var pen = new Pen(Color.White, 3))
                 {
                     g.SmoothingMode = SmoothingMode.AntiAlias;
-                    g.FillEllipse(fill, 1, 1, 30, 30);
-                    g.DrawRectangle(pen, 10, 8, 12, 16);
+                    using (var flame = new GraphicsPath())
+                    {
+                        flame.AddBezier(16, 0, 24, 6, 31, 12, 30, 21);
+                        flame.AddBezier(30, 21, 29, 28, 23, 32, 16, 32);
+                        flame.AddBezier(16, 32, 8, 32, 2, 27, 2, 20);
+                        flame.AddBezier(2, 20, 2, 15, 6, 12, 7, 7);
+                        flame.AddBezier(7, 7, 10, 10, 11, 12, 12, 13);
+                        flame.AddBezier(12, 13, 12, 8, 13, 4, 16, 0);
+                        using (var outer = new SolidBrush(Color.FromArgb(255, 87, 34))) g.FillPath(outer, flame);
+                        var m = new Matrix(); m.Translate(16, 33); m.Scale(0.62f, 0.62f); m.Translate(-16, -33);
+                        flame.Transform(m);
+                        using (var inner = new SolidBrush(Color.FromArgb(255, 204, 51))) g.FillPath(inner, flame);
+                    }
+                    using (var body = new SolidBrush(Color.FromArgb(13, 27, 46)))
+                    using (var edge = new Pen(Color.White, 1.6f))
+                    using (var screen = new SolidBrush(Sky))
+                    using (var path = Rounded(new RectangleF(9, 11, 14, 19), 2.5f))
+                    {
+                        g.FillPath(body, path); g.DrawPath(edge, path);
+                        g.FillRectangle(screen, 11.5f, 14, 9, 11);
+                    }
+                    if (light != Light.Ok)
+                        using (var dot = new SolidBrush(ColorOf(light)))
+                        using (var ring = new Pen(Color.White, 2)) { g.FillEllipse(dot, 19, 19, 12, 12); g.DrawEllipse(ring, 19, 19, 12, 12); }
                 }
                 return Icons[light] = Icon.FromHandle(bmp.GetHicon());
             }
         }
 
+        public static Button Button(string text, string icon, Action click, bool primary = false)
+        {
+            var b = (RoundButton)Button(text, click, primary);
+            b.Glyph = Art.Glyph(icon, b.ForeColor);
+            return b;
+        }
+
         public static Button Button(string text, Action click, bool primary = false)
         {
-            var b = new Button { Text = text, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlatStyle = FlatStyle.Flat, Padding = new Padding(6, 2, 6, 2), Margin = new Padding(0, 0, 6, 6) };
-            b.BackColor = primary ? Blue : Card;
+            var b = new RoundButton { Text = text, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(7, 5, 7, 5), Margin = new Padding(0, 0, 6, 8), Cursor = Cursors.Hand };
+            b.BackColor = primary ? Blue : Soft;
             b.ForeColor = primary ? Color.White : Ink;
-            b.FlatAppearance.BorderColor = primary ? Blue : Mute;
             if (click != null) b.Click += (s, e) => click();
             return b;
+        }
+
+        // A button that opens a short menu, for the less used actions.
+        public static Button Menu(string text, params ToolStripItem[] items)
+        {
+            var menu = new ContextMenuStrip();
+            menu.Items.AddRange(items);
+            var button = Button(text, null);
+            button.Click += (s, e) => menu.Show(button, new Point(0, button.Height));
+            button.Disposed += (s, e) => menu.Dispose();
+            return button;
+        }
+
+        public static ToolStripMenuItem Item(string text, Action click) { return new ToolStripMenuItem(text, null, (s, e) => click()); }
+
+        public static GraphicsPath Rounded(RectangleF r, float radius)
+        {
+            var path = new GraphicsPath();
+            float d = radius * 2;
+            path.AddArc(r.X, r.Y, d, d, 180, 90);
+            path.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+            path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+            path.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+            path.CloseFigure();
+            return path;
+        }
+
+        [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+        static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+        // Dark title bar to match a dark window (Windows 10 and later; ignored elsewhere).
+        public static void TitleBar(Form form)
+        {
+            if (!Dark || Environment.OSVersion.Platform != PlatformID.Win32NT) return;
+            form.HandleCreated += (s, e) => { int on = 1; try { DwmSetWindowAttribute(form.Handle, 20, ref on, 4); } catch (Exception) { } };
         }
 
         public static Label Label(string text, bool mute = false, float size = 9f, bool bold = false)
@@ -69,7 +134,7 @@ namespace FireTabletManager
 
         public static TextBox Box(int width)
         {
-            return new TextBox { Width = width, BackColor = Card, ForeColor = Ink, BorderStyle = BorderStyle.FixedSingle, Margin = new Padding(0, 2, 6, 6) };
+            return new TextBox { Width = width, BackColor = Soft, ForeColor = Ink, BorderStyle = BorderStyle.FixedSingle, Margin = new Padding(0, 2, 6, 6) };
         }
 
         public static FlowLayoutPanel Row(params Control[] items)
@@ -81,20 +146,86 @@ namespace FireTabletManager
 
         public static FlowLayoutPanel Stack(params Control[] items)
         {
-            var stack = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Card, Padding = new Padding(14), Margin = new Padding(0, 0, 0, 12), MinimumSize = new Size(700, 0) };
+            var stack = new CardPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Card, Padding = new Padding(18, 16, 18, 14), Margin = new Padding(0, 0, 0, 14), MinimumSize = new Size(700, 0) };
             stack.Controls.AddRange(items);
             return stack;
         }
 
         public static bool Confirm(IWin32Window owner, string question)
         {
-            return MessageBox.Show(owner, question, "Fire Tablet Manager", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+            return MessageBox.Show(owner, question, Updater.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
         }
 
         public static Form Dialog(string title, int width, int height)
         {
-            return new Form { Text = title, ClientSize = new Size(width, height), StartPosition = FormStartPosition.CenterParent, FormBorderStyle = FormBorderStyle.Sizable,
+            var form = new Form { Text = title, ClientSize = new Size(width, height), StartPosition = FormStartPosition.CenterParent, FormBorderStyle = FormBorderStyle.Sizable,
                 BackColor = Back, ForeColor = Ink, Font = new Font("Segoe UI", 9f), MinimizeBox = false, ShowInTaskbar = false };
+            TitleBar(form);
+            return form;
+        }
+    }
+
+    // A card with rounded corners and a soft shadow.
+    public class CardPanel : FlowLayoutPanel
+    {
+        public CardPanel() { DoubleBuffered = true; ResizeRedraw = true; }
+
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.Clear(Parent != null ? Parent.BackColor : Ui.Back);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            for (int i = 3; i >= 1; i--)
+                using (var shadow = new SolidBrush(Color.FromArgb(Ui.Dark ? 30 : 12, 0, 10, 30)))
+                using (var path = Ui.Rounded(new RectangleF(1, i + 1, Width - 3, Height - 5), 12))
+                    g.FillPath(shadow, path);
+            using (var path = Ui.Rounded(new RectangleF(0.5f, 0.5f, Width - 2, Height - 5), 12))
+            using (var fill = new SolidBrush(Ui.Card))
+            using (var pen = new Pen(Ui.Line))
+            {
+                g.FillPath(fill, path);
+                g.DrawPath(pen, path);
+            }
+        }
+    }
+
+    public class RoundButton : Button
+    {
+        bool over;
+        public Bitmap Glyph;
+        public override Size GetPreferredSize(Size proposed)
+        {
+            var size = base.GetPreferredSize(proposed);
+            if (Glyph != null) size.Width += 20;
+            return size;
+        }
+        public RoundButton() { FlatStyle = FlatStyle.Flat; FlatAppearance.BorderSize = 0; SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true); }
+        protected override void OnMouseEnter(EventArgs e) { over = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { over = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.Clear(Parent != null ? Parent.BackColor : Ui.Back);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            var color = !Enabled ? Ui.Soft : over ? ControlPaint.Light(BackColor, 0.25f) : BackColor;
+            using (var path = Ui.Rounded(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), 8))
+            using (var fill = new SolidBrush(color))
+            {
+                g.FillPath(fill, path);
+                if (Focused && ShowFocusCues) using (var ring = new Pen(Ui.Sky, 2)) g.DrawPath(ring, path);
+            }
+            var area = ClientRectangle;
+            if (Glyph != null)
+            {
+                int text = TextRenderer.MeasureText(g, Text, Font).Width;
+                int left = TextAlign == ContentAlignment.MiddleLeft ? 8 : Math.Max(6, (Width - text - 20) / 2);
+                g.DrawImage(Glyph, left, (Height - 16) / 2, 16, 16);
+                area = new Rectangle(left + 18, 0, Width - left - 18 - (TextAlign == ContentAlignment.MiddleLeft ? 0 : left), Height);
+            }
+            TextRenderer.DrawText(g, Text, Font, area, Enabled ? ForeColor : Ui.Mute,
+                TextAlign == ContentAlignment.MiddleLeft ? TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.LeftAndRightPadding : TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         }
     }
 }

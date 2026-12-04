@@ -40,6 +40,10 @@ namespace FireTabletManager
             File.Copy(Path.Combine(Bundled, "frame.html"), Path.Combine(Folder, @"worker\public\frame.html"), true);
             var frames = tablets.Where(t => t.Role == "photos").Select(t => new { ip = t.Ip, id = t.Id }).ToList();
             File.WriteAllText(Path.Combine(Folder, "frames.json"), new JavaScriptSerializer().Serialize(frames), new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(Folder, "frame-settings.json"), AppSettings.Load().FrameJson(), new UTF8Encoding(false));
+            File.Copy(Path.Combine(Bundled, "tracker.html"), Path.Combine(Folder, "tracker.html"), true);
+            File.Copy(Path.Combine(Bundled, "send-tracker.js"), Path.Combine(Folder, "send-tracker.js"), true);
+            File.WriteAllText(Path.Combine(Folder, "tracker-settings.js"), AppSettings.Load().TrackerScript(), new UTF8Encoding(false));
         }
 
         public static void SaveAlbum(string link)
@@ -112,6 +116,27 @@ namespace FireTabletManager
             return run;
         }
 
+        // Sends the tracker page and its settings to a tracker tablet, with the same Node.js sender (and firewall rule) as the photos.
+        public static string SendTracker(Tablet t)
+        {
+            string node = NodePath();
+            if (node == null) throw new Exception("Node.js is not installed on this PC. Use Install Node.js.");
+            if (!Store.IsHomeAddress(t.Ip)) throw new Exception("That is not a home network address.");
+            var start = new ProcessStartInfo(node, "send-tracker.js " + t.Ip + " " + System.Text.RegularExpressions.Regex.Replace(t.Id, "[^a-z0-9-]", ""))
+            {
+                WorkingDirectory = Folder, UseShellExecute = false, CreateNoWindow = true,
+                RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
+            };
+            using (var p = Process.Start(start))
+            {
+                var errors = p.StandardError.ReadToEndAsync();
+                string output = p.StandardOutput.ReadToEnd();
+                p.WaitForExit();
+                if (p.ExitCode != 0) throw new Exception(Album.HideLinks(errors.Result.Trim()));
+                return output.Trim();
+            }
+        }
+
         static string Quote(string s) { return "'" + s.Replace("'", "''") + "'"; }
 
         // Asks Windows for administrator rights once (needed for the firewall rule), for this same user's task.
@@ -124,7 +149,7 @@ namespace FireTabletManager
             catch (System.ComponentModel.Win32Exception) { return false; } // the person said No
         }
 
-        public static bool SetUpNightly()
+        public static bool SetUpNightly(AppSettings settings)
         {
             string node = NodePath();
             if (node == null) throw new Exception("Node.js is not installed on this PC. Use Install Node.js first.");
@@ -134,7 +159,7 @@ namespace FireTabletManager
                 "New-NetFirewallRule -DisplayName " + Quote(TaskName) + " -Direction Inbound -Action Allow -Program " + Quote(node) + " -RemoteAddress LocalSubnet | Out-Null\n" +
                 "$a = New-ScheduledTaskAction -Execute " + Quote(node) + " -Argument 'sync.js' -WorkingDirectory " + Quote(Folder) + "\n" +
                 "$p = New-ScheduledTaskPrincipal -UserId " + Quote(user) + " -LogonType Interactive\n" +
-                "Register-ScheduledTask -TaskName " + Quote(TaskName) + " -Force -Action $a -Principal $p -Trigger (New-ScheduledTaskTrigger -Daily -At 3am) -Settings (New-ScheduledTaskSettingsSet -StartWhenAvailable) | Out-Null");
+                "Register-ScheduledTask -TaskName " + Quote(TaskName) + " -Force -Action $a -Principal $p -Trigger (" + settings.TriggerScript() + ") -Settings (New-ScheduledTaskSettingsSet -StartWhenAvailable) | Out-Null");
         }
 
         public static bool RemoveNightly()

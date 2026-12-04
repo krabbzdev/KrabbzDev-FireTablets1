@@ -1,5 +1,5 @@
-# Builds Fire Tablet Manager: runs the tests, compiles with the C# compiler that ships with Windows, makes the MSI.
-# Needs WiX 3.14 (on PATH via the WIX variable, or in tools\wix). Output: dist\FireTabletManager-<version>.msi
+# Builds KrabbzDev-FireTabletMonitor: runs the tests, compiles with the C# compiler that ships with Windows, makes the MSI.
+# Needs WiX 3.14 (on PATH via the WIX variable, or in tools\wix). Output: dist\KrabbzDev-FireTabletMonitor-<version>.msi
 param([string]$Version = '1.0.0')
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
@@ -16,7 +16,7 @@ function Invoke-Tool([string]$exe, [string[]]$arguments) {
     if ($LASTEXITCODE -ne 0) { throw "$(Split-Path $exe -Leaf) failed with exit code $LASTEXITCODE" }
 }
 
-$refs = '/reference:System.Core.dll', '/reference:System.Drawing.dll', '/reference:System.Windows.Forms.dll', '/reference:System.Web.Extensions.dll', '/reference:Microsoft.CSharp.dll'
+$refs = '/reference:System.Core.dll', '/reference:System.Drawing.dll', '/reference:System.Windows.Forms.dll', '/reference:System.Web.Extensions.dll', '/reference:Microsoft.CSharp.dll', '/reference:System.Security.dll'
 $src = Get-ChildItem "$root\src\*.cs" | ForEach-Object FullName
 
 Write-Host 'Testing...'
@@ -28,8 +28,8 @@ Invoke-Tool $csc (@('/nologo', "/out:$build\TaskTest.exe") + $refs + $noMain + "
 
 @"
 using System.Reflection;
-[assembly: AssemblyTitle("Fire Tablet Manager")]
-[assembly: AssemblyProduct("Fire Tablet Manager")]
+[assembly: AssemblyTitle("KrabbzDev-FireTabletMonitor")]
+[assembly: AssemblyProduct("KrabbzDev-FireTabletMonitor")]
 [assembly: AssemblyVersion("$Version.0")]
 [assembly: AssemblyFileVersion("$Version.0")]
 [assembly: AssemblyInformationalVersion("$Version")]
@@ -41,6 +41,6 @@ Invoke-Tool $csc (@('/nologo', '/optimize+', '/target:winexe', "/out:$build\Fire
 Write-Host 'Building MSI...'
 Invoke-Tool "$wix\candle.exe" @('-nologo', '-arch', 'x64', '-ext', 'WixUtilExtension', "-dVersion=$Version", "-dBuildDir=$build", "-dRepoDir=$repo",
     '-out', "$build\Product.wixobj", "$root\installer\Product.wxs")
-$msi = Join-Path $dist "FireTabletManager-$Version.msi"
+$msi = Join-Path $dist "KrabbzDev-FireTabletMonitor-$Version.msi"
 Invoke-Tool "$wix\light.exe" @('-nologo', '-ext', 'WixUtilExtension', '-spdb', '-out', $msi, "$build\Product.wixobj")
 Write-Host "Built $msi"
