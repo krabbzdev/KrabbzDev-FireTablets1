@@ -21,6 +21,9 @@ Before building it: read each provider's own terms, and test that the old Androi
 ## Wall mount (recommended)
 Link to the [MakerWorld model](https://makerworld.com/en/models/684985-fire-hd-10-gen-9-2019-tablet-wall-mount); do not bundle its files (CC BY-NC-SA 4.0 is non-commercial). Fit notes are in the main README.
 
+## Fully Cloud
+Optional for users who want control away from home; terms and cost are in the main README. The app does not use it or its API.
+
 ## Do not make this repo public
 Its files and history hold home network addresses, the home map location, a Windows user name, and a Cloudflare Worker short link derived from its key. Start a **new public repo with clean history**.
 

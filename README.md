@@ -25,6 +25,18 @@ The code was copied without its earlier git history, which stays in the two orig
 | Nightly photo sync | Always-on Windows PC, `C:\PhotoFrameSync`, 3 AM |
 | Plane tracker | Office Fire HD 10 (10.3.40.150), Fully Kiosk |
 
+## Fully Cloud (optional, not used by this project)
+Fully's own web console for managing tablets from outside the home. Fire Tablet Manager does not need it: it talks to the tablets over the home network.
+
+Setup, from [Fully's how-to](https://cloud.fully-kiosk.com/cloud/howTo):
+1. On the tablet, in Fully Kiosk **Remote Administration**, turn on Remote Admin, set a password, and turn on **Remote Admin from Fully Cloud**.
+2. Sign in to Fully Cloud, open **Devices**, choose **Add Devices**, and enter the Device ID (under Other Settings) and that password. Or use **Add Device to Fully Cloud** on the tablet.
+
+Cost, from [Fully's docs](https://www.fully-kiosk.com/docs/en/management/fully-cloud-emm), read 2026-12-04:
+- Basic features (device info, groups) need a Fully PLUS license on the tablet and no other fee.
+- Remote control from anywhere, config push, alerts and the Cloud API are advanced: one free month per device, then a paid subscription (listed as up to 1.18 EUR per device per month).
+- The docs say subscriptions are for commercial users only. Check that before relying on it for a home.
+
 ## Recommended wall mount (Fire HD 10)
 [Fire HD 10 (Gen 9 / 2019) Tablet Wall Mount](https://makerworld.com/en/models/684985-fire-hd-10-gen-9-2019-tablet-wall-mount) on MakerWorld (3D print, CC BY-NC-SA 4.0).
 
