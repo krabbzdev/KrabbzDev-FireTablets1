@@ -1,0 +1,12 @@
+album.txt
+places.json
+config.js
+tracker-config.js
+tracker-adsb.js
+synced.json
+photos/
+photoframe-tablet-passwords.json
+*.zip
+native-app/build/
+native-app/dist/
+native-app/tools/
