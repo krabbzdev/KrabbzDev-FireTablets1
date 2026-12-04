@@ -543,7 +543,14 @@ namespace FireTabletManager
                 Ui.Label("Weather for", true), Ui.Row(weatherIs, findTown),
                 Ui.Label("Map centred on", true), Ui.Row(mapIs, findAddress, sameAsTown),
                 mapHint,
-                Ui.Row(Ui.Label("Your ADS-B receiver's address (if you have one)"), pi, savePi, findPi, Ui.Label("like 192.168.1.20:8080", true)),
+                Ui.Row(Ui.Label("Your ADS-B receiver's address (if you have one)"), pi, savePi, findPi,
+                    Ui.Button("Open its web page", () =>
+                    {
+                        string address = pi.Text.Trim();
+                        if (!System.Text.RegularExpressions.Regex.IsMatch(address, @"^[A-Za-z0-9.-]{1,60}(:\d{1,5})?(/[A-Za-z0-9_-]{1,20})?$")) { whereNote.Text = "Type or search for the receiver's address first."; return; }
+                        SettingsForm.Open("http://" + address + "/");
+                    }),
+                    Ui.Label("like 192.168.1.20:8080", true)),
                 whereNote);
             // What the tracker screen shows.
             var showNote = Ui.Label("", true);
