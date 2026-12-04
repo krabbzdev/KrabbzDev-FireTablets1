@@ -173,8 +173,13 @@
   var ADSB_URL = 'http://10.3.40.67:8080/data/aircraft.json';
   // No Raspberry Pi? tracker-adsb.js can set a free FlyItalyADSB key; planes then come from the internet instead.
   var ONLINE_KEY = window.ADSB_ONLINE_KEY || '';
-  var SOURCE = ONLINE_KEY ? 'Online ADS-B' : 'ADS-B reader';
-  var PLANE_MS = ONLINE_KEY ? 10000 : 2000;   // the free online plan allows 300,000 requests a month
+  // Where the planes come from: pi (your own receiver), flyitaly (needs the key above), adsbfi or opensky (no key). Chosen in the app, or window.ADSB_SOURCE.
+  var FEED = (window.TRACKER_LOCAL || {}).adsb || window.ADSB_SOURCE || (ONLINE_KEY ? 'flyitaly' : 'pi');
+  if (FEED === 'flyitaly' && !ONLINE_KEY) { FEED = 'pi'; }
+  if (FEED !== 'flyitaly' && FEED !== 'adsbfi' && FEED !== 'opensky') { FEED = 'pi'; }
+  var SOURCE = { pi: 'ADS-B reader', flyitaly: 'FlyItaly ADSB', adsbfi: 'adsb.fi', opensky: 'OpenSky' }[FEED];
+  // How often to ask: the Pi every 2 s; online services every 10 s; OpenSky allows 400 requests a day without an account, so every 4 minutes.
+  var PLANE_MS = { pi: 2000, flyitaly: 10000, adsbfi: 10000, opensky: 240000 }[FEED];
   var DIM_START = 21, DIM_END = 8;   // night mode window, 24-hour clock: 9 PM to 8 AM
   var NIGHT_PCT = 10, DAY_PCT = 100; // screen brightness % at night / during the day
   var USE_MILES = true;           // true = statute miles, false = nautical miles
@@ -187,7 +192,25 @@
   var MAX_ROWS = 4;
   // Map centre and the point 'overhead' is measured from: Congo River Golf, 20060 US Hwy 19 N, Clearwater. Edit to move it.
   var HOME_LAT = 27.9545, HOME_LON = -82.7307;
-  if (ONLINE_KEY) { ADSB_URL = 'https://api.flyitalyadsb.com/v2/lat/' + HOME_LAT + '/lon/' + HOME_LON + '/dist/25'; }   // 25 nautical miles around HOME
+  if (FEED === 'flyitaly') { ADSB_URL = 'https://api.flyitalyadsb.com/v2/lat/' + HOME_LAT + '/lon/' + HOME_LON + '/dist/25'; }   // 25 nautical miles around HOME
+  if (FEED === 'adsbfi') { ADSB_URL = 'https://opendata.adsb.fi/api/v2/lat/' + HOME_LAT + '/lon/' + HOME_LON + '/dist/25'; }
+  if (FEED === 'opensky') {
+    var boxLat = 0.42, boxLon = 0.42 / Math.cos(HOME_LAT * Math.PI / 180);   // about 25 nautical miles each way
+    ADSB_URL = 'https://opensky-network.org/api/states/all?lamin=' + (HOME_LAT - boxLat).toFixed(4) + '&lomin=' + (HOME_LON - boxLon).toFixed(4) +
+      '&lamax=' + (HOME_LAT + boxLat).toFixed(4) + '&lomax=' + (HOME_LON + boxLon).toFixed(4);
+  }
+  // OpenSky answers in its own shape (metric, arrays); turn it into the receiver's shape (feet, knots).
+  function fromOpenSky(d) {
+    var out = [], s = d.states || [], i, v;
+    for (i = 0; i < s.length; i++) {
+      v = s[i];
+      if (v[5] == null || v[6] == null) { continue; }
+      out.push({ hex: v[0], flight: v[1] || '', lon: v[5], lat: v[6], alt_baro: v[8] ? 'ground' : (v[7] != null ? Math.round(v[7] * 3.28084) : undefined),
+        gs: v[9] != null ? Math.round(v[9] * 1.94384) : undefined, track: v[10], baro_rate: v[11] != null ? Math.round(v[11] * 196.85) : undefined,
+        squawk: v[14] || undefined, seen: Math.max(0, (d.time || 0) - (v[4] || 0)) });
+    }
+    return { now: d.time, aircraft: out };
+  }
   var MAP_SPAN_NM = 13;   // how many nautical miles the map covers top to bottom
   var TILE_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}';
   var DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -363,13 +386,13 @@
     planesBusy = true;
     var r = new XMLHttpRequest();
     r.open('GET', ADSB_URL, true);
-    if (ONLINE_KEY) { r.setRequestHeader('X-Api-Key', ONLINE_KEY); }
-    r.timeout = 6000;
+    if (FEED === 'flyitaly') { r.setRequestHeader('X-Api-Key', ONLINE_KEY); }
+    r.timeout = FEED === 'pi' ? 6000 : 15000;
     r.onreadystatechange = function () {
       if (r.readyState !== 4) return;
       planesBusy = false;
       if (r.status >= 200 && r.status < 300) {
-        try { renderPlanes(JSON.parse(r.responseText)); }
+        try { var got = JSON.parse(r.responseText); renderPlanes(FEED === 'opensky' ? fromOpenSky(got) : got); }
         catch (e) { planesMsg('ADS-B data error: ' + e.message); }
       } else { planesMsg(SOURCE + ' not reachable (HTTP ' + r.status + ')'); }
     };
@@ -798,7 +821,7 @@
       ctx.fillText(txt, 12, bh2 * 0.70);
     }
     ctx.font = (10 * f) + 'px Roboto, Arial, sans-serif'; ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(255,255,255,0.45)';
-    ctx.fillText(ONLINE_KEY ? 'Map: Esri · Planes: flyitalyadsb.com (CC BY-SA 4.0)' : 'Map: Esri · Planes: your ADS-B receiver', cssW - 6, cssH - 5);
+    ctx.fillText('Map: Esri · Planes: ' + { pi: 'your ADS-B receiver', flyitaly: 'flyitalyadsb.com (CC BY-SA 4.0)', adsbfi: 'adsb.fi', opensky: 'The OpenSky Network, opensky-network.org' }[FEED], cssW - 6, cssH - 5);
     setText('radarlabel', 'Live traffic &middot; ' + vis.length + ' in view');
     $('radarlabel').style.display = overheadNow ? 'none' : 'block';
     $('radarcard').style.boxShadow = overheadNow ? '0 0 0 3px #ffd23c, 0 0 28px rgba(255,210,60,0.65)' : 'none';

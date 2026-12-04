@@ -271,4 +271,61 @@ namespace FireTabletManager
             using (var path = Ui.Rounded(new RectangleF(0, 0, w, Height - 1), (Height - 1) / 2f)) g.FillPath(fill, path);
         }
     }
+
+    // An on/off switch with its label to the right.
+    public class Toggle : CheckBox
+    {
+        public Toggle() { SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true); Cursor = Cursors.Hand; }
+        public override Size GetPreferredSize(Size proposed) { var t = TextRenderer.MeasureText(Text, Font); return new Size(t.Width + 50, Math.Max(24, t.Height + 6)); }
+        protected override void OnCheckedChanged(EventArgs e) { base.OnCheckedChanged(e); Invalidate(); }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.Clear(Parent != null ? Parent.BackColor : Ui.Card);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            float top = (Height - 20) / 2f;
+            using (var track = new SolidBrush(Checked ? Ui.Blue : Ui.Dark ? Color.FromArgb(52, 72, 102) : Color.FromArgb(196, 206, 222)))
+            using (var path = Ui.Rounded(new RectangleF(0.5f, top, 37, 20), 10)) g.FillPath(track, path);
+            g.FillEllipse(Brushes.White, Checked ? 20.5f : 3.5f, top + 3, 14, 14);
+            if (Focused && ShowFocusCues) using (var ring = new Pen(Ui.Sky, 1.5f)) using (var path = Ui.Rounded(new RectangleF(0.5f, top, 37, 20), 10)) g.DrawPath(ring, path);
+            TextRenderer.DrawText(g, Text, Font, new Rectangle(46, 0, Width - 46, Height), Enabled ? Ui.Ink : Ui.Mute, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
+        }
+    }
+
+    // A small pill that is either picked or not, for the days of the week.
+    public class Pill : CheckBox
+    {
+        public Pill() { SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true); Cursor = Cursors.Hand; }
+        public override Size GetPreferredSize(Size proposed) { return new Size(TextRenderer.MeasureText(Text, Font).Width + 22, 28); }
+        protected override void OnCheckedChanged(EventArgs e) { base.OnCheckedChanged(e); Invalidate(); }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.Clear(Parent != null ? Parent.BackColor : Ui.Card);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var fill = new SolidBrush(Checked ? Ui.Blue : Ui.Soft))
+            using (var path = Ui.Rounded(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), (Height - 1.5f) / 2)) g.FillPath(fill, path);
+            TextRenderer.DrawText(g, Text, Font, ClientRectangle, Checked ? Color.White : Ui.Mute, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        }
+    }
+
+    // A small box with a caption and a value, and an optional level bar: Battery, Screen, Showing.
+    public class StatTile : Control
+    {
+        string caption = "", value = ""; int level = -1; Color tint = Ui.Blue;
+        public StatTile(string caption, int width) { this.caption = caption; Size = new Size(width, 62); Margin = new Padding(0, 0, 10, 10); SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true); }
+        public void Set(string value, int level = -1, Color? tint = null) { this.value = value; this.level = level; this.tint = tint ?? Ui.Blue; Invalidate(); }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.Clear(Parent != null ? Parent.BackColor : Ui.Card);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var fill = new SolidBrush(Ui.Soft)) using (var path = Ui.Rounded(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), 10)) g.FillPath(fill, path);
+            using (var small = new Font("Segoe UI", 7.5f, FontStyle.Bold)) TextRenderer.DrawText(g, caption.ToUpperInvariant(), small, new Rectangle(10, 7, Width - 16, 16), Ui.Mute, TextFormatFlags.Left);
+            using (var big = new Font("Segoe UI", 11f, FontStyle.Bold)) TextRenderer.DrawText(g, value, big, new Rectangle(9, 23, Width - 16, 24), Ui.Ink, TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+            if (level < 0) return;
+            using (var track = new SolidBrush(Ui.Dark ? Color.FromArgb(45, 66, 98) : Color.FromArgb(208, 217, 232))) using (var path = Ui.Rounded(new RectangleF(12, Height - 12, Width - 24, 5), 2.5f)) g.FillPath(track, path);
+            using (var bar = new SolidBrush(tint)) using (var path = Ui.Rounded(new RectangleF(12, Height - 12, Math.Max(5, (Width - 24) * level / 100f), 5), 2.5f)) g.FillPath(bar, path);
+        }
+    }
 }

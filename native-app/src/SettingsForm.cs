@@ -113,14 +113,14 @@ namespace FireTabletManager
 
         CheckBox Switch(string text, bool on, Action<bool> set)
         {
-            var box = new CheckBox { Text = text, AutoSize = true, Checked = on, Margin = new Padding(0, 0, 0, 8) };
+            var box = new Toggle { Text = text, AutoSize = true, Checked = on, Margin = new Padding(0, 0, 0, 8) };
             box.CheckedChanged += (s, e) => { set(box.Checked); Save(); };
             return box;
         }
 
         static ComboBox Choice(string[] names, int selected, Action<int> set)
         {
-            var box = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 160 };
+            var box = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 160, FlatStyle = FlatStyle.Flat, BackColor = Ui.Soft, ForeColor = Ui.Ink, Margin = new Padding(0, 0, 8, 8) };
             box.Items.AddRange(names);
             box.SelectedIndex = Math.Max(0, selected);
             box.SelectedIndexChanged += (s, e) => set(box.SelectedIndex);
@@ -196,10 +196,10 @@ namespace FireTabletManager
 
         void PhotoFrame()
         {
-            var seconds = new NumericUpDown { Minimum = 5, Maximum = 3600, Value = settings.PhotoSeconds, Width = 80 };
-            var labels = new CheckBox { Text = "Show descriptions (place, date and caption)", AutoSize = true, Checked = !settings.HideLabels, Margin = new Padding(0, 0, 0, 6) };
-            var timer = new CheckBox { Text = "Show the countdown timer", AutoSize = true, Checked = !settings.HideTimer, Margin = new Padding(0, 0, 0, 6) };
-            var transitions = new CheckBox { Text = "Use transitions (slides, zooms, wipe, spin). Off: a plain fade", AutoSize = true, Checked = !settings.NoTransitions, Margin = new Padding(0, 0, 0, 8) };
+            var seconds = new NumericUpDown { Minimum = 5, Maximum = 3600, Value = settings.PhotoSeconds, Width = 80, BackColor = Ui.Soft, ForeColor = Ui.Ink, BorderStyle = BorderStyle.FixedSingle };
+            var labels = new Toggle { Text = "Show descriptions (place, date and caption)", AutoSize = true, Checked = !settings.HideLabels, Margin = new Padding(0, 0, 0, 6) };
+            var timer = new Toggle { Text = "Show the countdown timer", AutoSize = true, Checked = !settings.HideTimer, Margin = new Padding(0, 0, 0, 6) };
+            var transitions = new Toggle { Text = "Use transitions (slides, zooms, wipe, spin). Off: a plain fade", AutoSize = true, Checked = !settings.NoTransitions, Margin = new Padding(0, 0, 0, 8) };
             var saved = Wrap("");
             var hourNames = new string[24];
             for (int i = 0; i < 24; i++) hourNames[i] = new DateTime(2000, 1, 1, i, 0, 0).ToString("h tt");
@@ -207,8 +207,8 @@ namespace FireTabletManager
             var minutes = new[] { 0, 15, 30, 45 };
             var minute = Choice(new[] { ":00", ":15", ":30", ":45" }, Math.Max(0, Array.IndexOf(minutes, settings.SyncMinute)), i => { });
             var on = settings.Days();
-            var days = new CheckBox[7];
-            for (int i = 0; i < 7; i++) days[i] = new CheckBox { Text = AppSettings.DayNames[i], Checked = on[i], AutoSize = true, Margin = new Padding(0, 3, 8, 0) };
+            var days = new CheckBox[7]; // pills
+            for (int i = 0; i < 7; i++) days[i] = new Pill { Text = AppSettings.DayNames[i], Checked = on[i], AutoSize = true, Margin = new Padding(0, 2, 6, 10) };
             var scheduleNote = Wrap("");
             Button saveSchedule = null;
             saveSchedule = Ui.Button("Save schedule", async () =>

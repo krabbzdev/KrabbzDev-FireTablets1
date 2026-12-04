@@ -89,6 +89,22 @@ namespace FireTabletManager
             return changed;
         }
 
+        // A new name for a tablet, or null if the person cancels. Only the name in this app changes.
+        public static string Rename(IWin32Window owner, string current)
+        {
+            using (var form = Ui.Dialog("Rename tablet", 400, 170))
+            {
+                var name = Ui.Box(340); name.Text = current; name.MaxLength = 40;
+                var ok = Ui.Button("Save", null, true);
+                ok.Click += (s, e) => { if (name.Text.Trim().Length > 0) form.DialogResult = DialogResult.OK; };
+                var body = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, Padding = new Padding(18), WrapContents = false };
+                body.Controls.AddRange(new Control[] { Ui.Label("Name shown in this app"), name, ok });
+                form.Controls.Add(body);
+                form.AcceptButton = ok;
+                return form.ShowDialog(owner) == DialogResult.OK ? name.Text.Trim() : null;
+            }
+        }
+
         // Asks for the tablet's Remote Admin password, tries it, and keeps it on this PC only if the tablet accepts it.
         public static bool LogIn(IWin32Window owner, Tablet tablet)
         {

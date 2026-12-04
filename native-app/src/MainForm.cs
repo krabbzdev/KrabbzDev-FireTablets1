@@ -14,7 +14,7 @@ namespace FireTabletManager
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         const string RunName = "FireTabletManager";
 
-        class CardView { public Tablet Tablet; public Label Kind; public Label Head; public Label Detail; public Label Message; public PictureBox Shot; public Button LogIn; public ToolStripMenuItem TrayItem; public bool Busy; public FlowLayoutPanel Page; public RoundButton Tab; public Label TileHead, TileDetail; }
+        class CardView { public Tablet Tablet; public Label Kind; public Label Head; public Label Detail; public Label Message; public PictureBox Shot; public Button LogIn; public ToolStripMenuItem TrayItem; public bool Busy; public FlowLayoutPanel Page; public RoundButton Tab; public Label TileHead, TileDetail; public FlowLayoutPanel Stats; public StatTile Battery, Screen, Showing; }
 
         readonly NotifyIcon tray = new NotifyIcon();
         readonly List<CardView> cards = new List<CardView>();
@@ -24,6 +24,7 @@ namespace FireTabletManager
         readonly RoundButton settingsTab;
         readonly SettingsForm settingsForm;
         readonly FlowLayoutPanel frameOptions;
+        readonly Button rename, showLog;
         FlowLayoutPanel overviewPage;
         RoundButton overviewTab;
         string currentTab = ""; // a tablet's Id, or "" for Overview
@@ -57,12 +58,12 @@ namespace FireTabletManager
             syncStep = Ui.Label("", true); syncStepMini = Ui.Label("", true);
             syncBar.Visible = syncBarMini.Visible = syncStep.Visible = syncStepMini.Visible = false;
             syncNow = Ui.Button("Sync now", "sync", SyncNow, true);
-            log = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Width = 660, Height = 90, BackColor = Ui.Soft, ForeColor = Ui.Ink, BorderStyle = BorderStyle.None };
-            log.TextChanged += (s, e) => log.Visible = log.TextLength > 0;
-            log.Visible = false;
+            log = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Width = 660, Height = 110, BackColor = Ui.Soft, ForeColor = Ui.Mute, BorderStyle = BorderStyle.None, Font = new Font("Consolas", 8.5f), Visible = false };
+            showLog = Ui.Button("Show details", null);
+            showLog.Click += (s, e) => { log.Visible = !log.Visible; showLog.Text = log.Visible ? "Hide details" : "Show details"; };
             syncOverview = Ui.Chip("Checking...");
             syncCard = Ui.Stack(Ui.Label("PHOTO SYNC ON THIS PC", true, 8f, true), syncHead, syncBar, syncStep, syncDetail, syncSetup,
-                Ui.Row(syncNow, Ui.Button("iCloud album link", SetAlbum),
+                Ui.Row(syncNow, Ui.Button("iCloud album link", SetAlbum), showLog,
                     Ui.Menu("More \u25BE", Ui.Item("Check again", async () => await CheckSync()), Ui.Item("Set up nightly sync", SetUpNightly), 
                         Ui.Item("Turn off nightly sync", RemoveNightly), Ui.Item("Install Node.js", InstallNode))),
                 log);
@@ -80,7 +81,11 @@ namespace FireTabletManager
             side.Controls.Add(sideBottom);
 
             pageTitle = Ui.Label("Overview", false, 17f, true);
-            pageTitle.Margin = new Padding(2, 0, 0, 12);
+            pageTitle.Margin = new Padding(2, 0, 10, 12);
+            rename = Ui.Button("Rename", "pencil", RenameShown);
+            rename.Margin = new Padding(0, 6, 0, 0);
+            var titleRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0) };
+            titleRow.Controls.AddRange(new Control[] { pageTitle, rename });
             pageHost = Column();
 
             settingsForm = new SettingsForm(settings, tablets);
@@ -106,7 +111,7 @@ namespace FireTabletManager
             ShowSettingsPage(0);
 
             var body = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(22, 18, 18, 16) };
-            body.Controls.AddRange(new Control[] { pageTitle, pageHost });
+            body.Controls.AddRange(new Control[] { titleRow, pageHost });
             Controls.Add(body);
             Controls.Add(side);
             BuildCards();
@@ -318,6 +323,7 @@ namespace FireTabletManager
                         Ui.Item("Open the tablet's own admin page", () => SettingsForm.Open("http://" + card.Tablet.Ip + ":2323/")),
                         Ui.Item("Screen hours", () => OpenSettings(SettingsForm.ScreensPage)),
                         Ui.Item("Restart kiosk", async () => await SendCommand(card, "Restart kiosk", "restartApp")),
+                        Ui.Item("Rename", RenameShown),
                         Ui.Item("Edit", () => { if (Dialogs.EditTablet(this, card.Tablet, tablets)) TabletsChanged(); }),
                         Ui.Item("Remove", () => { if (Ui.Confirm(this, "Remove " + card.Tablet.Name + " from this app? The tablet itself is not changed.")) { tablets.Remove(card.Tablet); TabletsChanged(); } })));
                 card.Kind = Ui.Label(KindText(t), true);
@@ -325,7 +331,12 @@ namespace FireTabletManager
                 var titles = Column();
                 titles.Controls.AddRange(new Control[] { card.Kind, card.Head });
                 card.Page = Column();
-                card.Page.Controls.Add(Ui.Stack(Ui.Row(badge, titles), card.Detail, buttons, card.Message, card.Shot));
+                card.Battery = new StatTile("Battery", 150); card.Screen = new StatTile("Screen", 150); card.Showing = new StatTile("Showing", 320);
+                card.Battery.Set("\u2013"); card.Screen.Set("\u2013"); card.Showing.Set("\u2013");
+                card.Stats = Ui.Row(card.Battery, card.Screen, card.Showing);
+                card.Stats.Margin = new Padding(0, 4, 0, 2);
+                card.Detail.Visible = false;
+                card.Page.Controls.Add(Ui.Stack(Ui.Row(badge, titles), card.Stats, card.Detail, buttons, card.Message, card.Shot));
                 if (t.Role == "tracker") card.Page.Controls.Add(TrackerCard(t));
                 pageHost.Controls.Add(card.Page);
 
@@ -371,6 +382,7 @@ namespace FireTabletManager
             var shown = cards.FirstOrDefault(c => c.Tablet.Id == id);
             bool inSettings = shown == null && id == "settings";
             currentTab = shown != null ? id : inSettings ? "settings" : "";
+            rename.Visible = shown != null;
             pageTitle.Text = shown != null ? shown.Tablet.Name : inSettings ? "Settings" : "Overview";
             overviewPage.Visible = shown == null && !inSettings;
             settingsPage.Visible = inSettings;
@@ -378,6 +390,16 @@ namespace FireTabletManager
             Mark(settingsTab, inSettings);
             foreach (var card in cards) { card.Page.Visible = card == shown; Mark(card.Tab, card == shown); }
             if (shown != null && shown.Tablet.Role == "photos" && syncCard.Parent != shown.Page) { shown.Page.Controls.Add(syncCard); shown.Page.Controls.Add(frameOptions); }
+        }
+
+        void RenameShown()
+        {
+            var card = cards.FirstOrDefault(c => c.Tablet.Id == currentTab);
+            if (card == null) return;
+            string name = Dialogs.Rename(this, card.Tablet.Name);
+            if (name == null || name == card.Tablet.Name) return;
+            card.Tablet.Name = name;
+            TabletsChanged();
         }
 
         void ShowSettingsPage(int index)
@@ -417,9 +439,13 @@ namespace FireTabletManager
                 catch (Exception e) { result.Text = e.Message; }
                 send.Enabled = true;
             });
-            var note = Ui.Label("Sends this app's tracker page with your screen hours. Needs Node.js on this PC, and a Raspberry Pi ADS-B receiver or an online ADS-B key.", true);
+            var feeds = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 330, FlatStyle = FlatStyle.Flat, BackColor = Ui.Soft, ForeColor = Ui.Ink, Margin = new Padding(0, 0, 8, 8) };
+            feeds.Items.AddRange(new object[] { "My Raspberry Pi ADS-B receiver (fastest)", "FlyItaly ADSB (free key, every 10 seconds)", "adsb.fi (no key, every 10 seconds)", "OpenSky (no key, every 4 minutes)" });
+            feeds.SelectedIndex = Math.Max(0, Array.IndexOf(AppSettings.AdsbSources, settings.AdsbSource ?? ""));
+            feeds.SelectedIndexChanged += (s, e) => { settings.AdsbSource = AppSettings.AdsbSources[feeds.SelectedIndex]; try { settings.Save(); } catch (Exception) { } result.Text = "Saved. Press Send page to put it on the tablet."; };
+            var note = Ui.Label("Sends this app's tracker page with your screen hours and plane data choice. Needs Node.js on this PC. The online choices are new and not yet proven on a tablet; FlyItaly also needs its key in tracker-adsb.js on the tablet.", true);
             note.MaximumSize = new Size(660, 0);
-            return Ui.Stack(Ui.Label("TRACKER PAGE", true, 8f, true), note,
+            return Ui.Stack(Ui.Label("TRACKER PAGE", true, 8f, true), Ui.Row(Ui.Label("Plane data from"), feeds), note,
                 Ui.Row(send, Ui.Button("Screen hours", "moon", () => OpenSettings(SettingsForm.ScreensPage)),
                     Ui.Button("Get an online ADS-B key", () => SettingsForm.Open("https://flyitalyadsb.com/data/api/")),
                     Ui.Button("Tracker guide", () => SettingsForm.Open(Updater.ProjectPage + "/tree/main/flight-tracker"))), result);
@@ -538,7 +564,15 @@ namespace FireTabletManager
             {
                 var info = await Task.Run(() => Fully.Json(card.Tablet, "getDeviceInfo", null));
                 card.Head.Text = "\u25CF Online"; card.Head.ForeColor = Ui.ColorOf(Light.Ok);
-                card.Detail.Text = card.TileDetail.Text = Fully.Describe(info);
+                card.TileDetail.Text = Fully.Describe(info);
+                card.Detail.Visible = false; card.Stats.Visible = true;
+                object v, plugged;
+                int level = info.TryGetValue("batteryLevel", out v) && v != null ? (int)Convert.ToDouble(v) : -1;
+                bool charging = (info.TryGetValue("isPlugged", out plugged) || info.TryGetValue("plugged", out plugged)) && true.Equals(plugged);
+                card.Battery.Set(level < 0 ? "\u2013" : level + "%" + (charging ? "  charging" : ""), level, level >= 0 && level < 20 ? Ui.ColorOf(Light.Bad) : Ui.ColorOf(Light.Ok));
+                card.Screen.Set(info.TryGetValue("isInScreensaver", out v) ? (true.Equals(v) ? "Dark" : "On") : "\u2013");
+                string page = (info.TryGetValue("currentPage", out v) || info.TryGetValue("currentPageUrl", out v)) && v != null ? v.ToString().Split('?')[0] : "";
+                card.Showing.Set(page.Length == 0 ? "\u2013" : page.Substring(page.TrimEnd('/').LastIndexOf('/') + 1));
                 string model = Fully.TabletType(info);
                 if (model != null && model != card.Tablet.Model)
                 {
@@ -554,6 +588,7 @@ namespace FireTabletManager
                 bool login = Fully.NeedsLogin(e.Message);
                 card.Head.Text = login ? "\u25CF Needs the password" : "\u25CF Not responding";
                 card.Head.ForeColor = Ui.ColorOf(login ? Light.Busy : Light.Bad);
+                card.Detail.Visible = true; card.Stats.Visible = false;
                 card.Detail.Text = card.TileDetail.Text = login ? "Press Log in and type the tablet's Remote Admin password." : e.Message;
                 card.LogIn.Visible = login;
                 TrayState(card, login ? Light.Busy : Light.Bad, login ? "Needs the password" : "Offline");

@@ -42,6 +42,8 @@ static class CoreTests
 
         Check(Album.IsValid("https://www.icloud.com/sharedalbum/#B0FAKEFAKEFAKE") && !Album.IsValid("https://example.com/#B0FAKEFAKEFAKE") && !Album.IsValid("hello"), "album link check");
         Check(Album.IsValid("https://www.icloud.com/sharedalbum/#D2FAKEfake-FAKE_fake0123456789"), "long album link");
+        var feed = new AppSettings { AdsbSource = "adsbfi" };
+        Check(feed.TrackerScript().Contains("\"adsb\":\"adsbfi\"") && !new AppSettings { AdsbSource = "x\";alert(1)" }.TrackerScript().Contains("adsb"), "tracker plane source");
         int pct; string step;
         Check(Progress.Read("@progress 42 Downloading photo 90 of 228", out pct, out step) && pct == 42 && step == "Downloading photo 90 of 228" && !Progress.Read("Done.", out pct, out step), "progress line");
         var sched = new AppSettings(); sched.Clean();

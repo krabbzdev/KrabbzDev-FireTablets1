@@ -57,6 +57,8 @@ namespace FireTabletManager
         public int DarkUntil { get; set; }          // ...until this one. The same hour twice = never off.
         public int PhotoSeconds { get; set; }
         public int DarkAgainSeconds { get; set; }   // after a touch in the off hours
+        public string AdsbSource { get; set; }      // tracker planes: "" = Raspberry Pi, flyitaly, adsbfi, opensky
+        public static readonly string[] AdsbSources = { "", "flyitaly", "adsbfi", "opensky" };
         public bool HideLabels { get; set; }        // place, date and caption on each photo
         public bool HideTimer { get; set; }         // the seconds countdown
         public bool NoTransitions { get; set; }     // plain fade only
@@ -113,6 +115,8 @@ namespace FireTabletManager
             if (DarkUntil < 0 || DarkUntil > 23) DarkUntil = 8;
             if (PhotoSeconds < 5 || PhotoSeconds > 3600) PhotoSeconds = 30;
             if (DarkAgainSeconds < 10 || DarkAgainSeconds > 3600) DarkAgainSeconds = 60;
+            if (Array.IndexOf(AdsbSources, AdsbSource ?? "") < 0) AdsbSource = "";
+            AdsbSource = AdsbSource ?? "";
             if (SyncHour < 0 || SyncHour > 23) SyncHour = 3;
             if (SyncMinute < 0 || SyncMinute > 59) SyncMinute = 0;
             var kept = new List<string>();
@@ -146,7 +150,7 @@ namespace FireTabletManager
         public string TrackerScript()
         {
             Clean();
-            return "window.TRACKER_LOCAL = {\"offStart\":" + DarkFrom + ",\"offEnd\":" + DarkUntil + ",\"darkAgain\":" + DarkAgainSeconds + "};\n";
+            return "window.TRACKER_LOCAL = {\"offStart\":" + DarkFrom + ",\"offEnd\":" + DarkUntil + ",\"darkAgain\":" + DarkAgainSeconds + (AdsbSource.Length > 0 ? ",\"adsb\":\"" + AdsbSource + "\"" : "") + "};\n";
         }
     }
 

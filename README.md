@@ -15,7 +15,7 @@ Hang a Fire tablet on the wall and it becomes a photo frame that shows your iClo
 | Tablet Option | What the tablet shows | What it needs |
 |---|---|---|
 | **Shared iCloud Photo Frame** | A slideshow of an iCloud shared album, with place, date and caption on each photo | This app on a Windows PC, to copy the album to the tablet |
-| **Flight and Weather Tracker** | Weather, a live map of planes nearby, and a big card when one flies overhead | A Raspberry Pi ADS-B receiver on your network, or a free online ADS-B key |
+| **Flight and Weather Tracker** | Weather, a live map of planes nearby, and a big card when one flies overhead | A Raspberry Pi ADS-B receiver on your network, or an online plane data service |
 | **Other** | Any page you already run in Fully Kiosk | Nothing extra |
 
 More Tablet Options can be added over time.
@@ -49,7 +49,16 @@ A tracker's page sends the tracker page and your screen hours to the tablet.
 - [Fully Kiosk Browser](https://www.fully-kiosk.com/) on the tablet, with a PLUS license (a one-time purchase per tablet). The app talks to Fully's Remote Administration.
 - A Windows 10 or 11 PC on the same network as the tablets.
 - For the photo frame: [Node.js](https://nodejs.org/) on that PC (the app can install it) and an iCloud shared album with **Public Website** turned on.
-- For the flight tracker: a Raspberry Pi ADS-B receiver (tar1090), or a free online ADS-B key.
+- For the flight tracker: a source of plane data. Pick it on the tracker's page in the app:
+
+  | Plane data from | Key | Refresh | Notes |
+  |---|---|---|---|
+  | Your own Raspberry Pi ADS-B receiver (tar1090) | none | every 2 seconds | Best picture. Works without the internet |
+  | [adsb.fi](https://adsb.fi/) | none | every 10 seconds | Personal, non-commercial use |
+  | [FlyItaly ADSB](https://flyitalyadsb.com/) | free key | every 10 seconds | Key goes in `tracker-adsb.js` on the tablet |
+  | [OpenSky Network](https://opensky-network.org/) | none | every 4 minutes | Its free allowance is small, so planes jump rather than glide |
+
+  The three online choices are new and have had little testing on real tablets.
 
 ## Install
 
@@ -63,7 +72,7 @@ The installer is not code-signed, so Windows may show a warning the first time.
 
 1. **On each tablet,** open Fully Kiosk settings > **Remote Administration**, turn it on and set a password.
 2. **In the app,** choose **Scan network** or **Add tablet**, then pick its Tablet Option.
-3. Press **Log in** on the tablet's page and type that Remote Admin password. It is kept on your PC only.
+3. Use **Rename** on a tablet's page if you want a different name. Press **Log in** and type that Remote Admin password. It is kept on your PC only.
 4. **Photo frame:** on its page press **iCloud album link** and paste the album's public link, then **More > Set up nightly sync**, then **Sync now**.
 5. **Flight tracker:** on its page press **Send page to tablet**.
 6. **Settings > Screens:** choose the off and on hours, then **Save and send to tablets**.
@@ -116,7 +125,6 @@ Also here: [REBUILD.md](REBUILD.md) (after reinstalling a PC), [ROADMAP-PUBLIC.m
 ## Good to know
 
 - This started as one home's setup, so some defaults are that home's: the tracker page has a fixed location and receiver address that you edit in `flight-tracker/flighttracker.html`. Moving these into the app's settings is on the roadmap.
-- The online ADS-B option is built but has had little testing.
 - `photo-frame/1-deploy-worker.bat` and the `worker/` folder belong to an older Cloudflare version that is switched off. You do not need them.
 
 ## Support
