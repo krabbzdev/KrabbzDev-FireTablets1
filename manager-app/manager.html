@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fire Tablet Manager</title>
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access", "notifications", "menu-bar"]}</script>
+<style>
+:root{--bg:#f4f7fc;--card:#fff;--ink:#0d1b2e;--mute:#5a6b82;--line:#dde5f0;--blue:#0048FE;--navy:#033C74;--sky:#6CC4F5;--ok:#15803d;--warn:#b45309;--bad:#c62828;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#07121f;--card:#0e1d31;--ink:#e8f0fb;--mute:#93a6c0;--line:#1e3350;--blue:#4d7dff;--navy:#6CC4F5;--ok:#4ade80;--warn:#fbbf24;--bad:#f87171}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,"Segoe UI",sans-serif;padding:20px}
+main{max-width:860px;margin:0 auto;display:grid;gap:14px}
+h1{font-size:20px;margin:0;color:var(--navy)}h2{font-size:15px;margin:0 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:0 2px 10px rgba(3,60,116,.08);min-width:0}
+.two{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+button{font:inherit;border:0;border-radius:9px;padding:7px 13px;background:var(--blue);color:#fff;cursor:pointer}
+button.alt{background:transparent;color:var(--ink);border:1px solid var(--line)}
+button:disabled{opacity:.45;cursor:default}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:center}
+.mute{color:var(--mute)}
+.dot{display:inline-block;width:11px;height:11px;border-radius:50%;background:var(--mute);margin-right:7px}
+.ok .dot{background:var(--ok)}.warn .dot{background:var(--warn)}.bad .dot{background:var(--bad)}
+.big{font-size:17px;font-weight:600}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:190px;overflow:auto;background:var(--bg);border-radius:9px;padding:10px;font-size:12px;margin:10px 0 0}
+img.shot{width:100%;border-radius:9px;margin-top:10px;display:block}
+input{font:inherit;padding:6px 9px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-width:0}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <h1>Fire Tablet Manager</h1>
+  <div class="card" id="gate"><div id="gateText">Loading…</div><div class="row"><button id="gateBtn" hidden></button></div></div>
+  <div id="app" hidden style="display:grid;gap:14px">
+    <section class="card" id="syncCard">
+      <h2>Photo sync (this PC)</h2>
+      <div class="big"><span class="dot"></span><span id="syncHead">Checking…</span></div>
+      <div class="mute" id="syncDetail"></div>
+      <div class="row"><button id="syncNow" disabled>Sync now</button><button class="alt" id="syncCheck">Check again</button></div>
+      <div class="mute" id="syncNote"></div>
+      <pre id="syncLog" hidden></pre>
+    </section>
+    <div class="two" id="tablets"></div>
+    <section class="card">
+      <h2>This app</h2>
+      <div class="mute" id="bootText">Checking startup…</div>
+      <div class="row"><button class="alt" id="bootBtn" hidden></button></div>
+      <div class="mute" style="margin-top:8px">Minimize this window to keep watching. Closing it may end the app and remove the tray icon.</div>
+    </section>
+  </div>
+</main>
+<script type="module">
+const TABLETS = [
+  { id: 'living', name: 'Living Room (photos)', ip: '10.3.40.146' },
+  { id: 'office', name: 'Office (plane tracker)', ip: '10.3.40.150' }
+];
+const SYNC_DIR = 'C:/PhotoFrameSync';
+const STALE_HOURS = 26;
+const $ = (id) => document.getElementById(id);
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
+const when = (ms) => new Date(ms).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+let desktop, home, tmp, task = null, taskError = '', manual = null, syncing = false, canSync = false, lastAlert = '';
+
+/* ---------- start up ---------- */
+desktop = await claude.use('desktop');
+if (!desktop?.fs) {
+  const state = await desktop?.install?.state();
+  const open = state === 'installed' && desktop.install.open;
+  $('gateText').textContent = (open || state === 'available')
+    ? 'This works only as a desktop app on a Windows PC on the home network.'
+    : 'This works only as a desktop app. Open this page in the Claude desktop app on the PC and choose Install as app.';
+  if (open || state === 'available') {
+    $('gateBtn').hidden = false;
+    $('gateBtn').textContent = open ? 'Open app' : 'Install as app';
+    $('gateBtn').onclick = () => desktop.install[open ? 'open' : 'request']().catch((e) => { $('gateText').textContent = e.message; });
+  }
+} else if (await desktop.os.platform() !== 'win32') {
+  $('gateText').textContent = 'This app is built for Windows.';
+} else {
+  const states = await desktop.permissions.state();
+  if (states['full-access'] === 'granted') start();
+  else {
+    $('gateText').textContent = 'The app needs permission to run programs on this PC (to talk to the tablets and run the sync), show notifications and add a tray icon.';
+    $('gateBtn').hidden = false; $('gateBtn').textContent = 'Allow and start';
+    $('gateBtn').onclick = async () => {
+      const s = await desktop.permissions.request().catch(() => null);
+      if (s && s['full-access'] === 'granted') start();
+      else { $('gateText').textContent = 'Permission was not granted.'; $('gateBtn').textContent = 'Open permissions'; $('gateBtn').onclick = () => desktop.permissions.manage().then(() => location.reload()); }
+    };
+  }
+}
+
+async function start() {
+  try {
+    home = (await desktop.os.homedir()).replace(/\\/g, '/');
+    tmp = (await desktop.os.tmpdir()).replace(/\\/g, '/');
+  } catch (e) { $('gateText').textContent = 'Could not start: ' + e.message; return; }
+  $('gate').hidden = true; $('app').hidden = false;
+  try { manual = JSON.parse(await desktop.fs.readFile(home + '/photoframe-manager.json', 'utf8')); } catch (e) { manual = null; }
+  TABLETS.forEach(buildTablet);
+  $('syncNow').onclick = syncNow;
+  $('syncCheck').onclick = checkSync;
+  desktop.app.dock.setIcon(icon('#0048FE')).catch(() => {});
+  await checkSync();
+  setInterval(checkSync, 5 * 60000);
+  TABLETS.forEach(refreshTablet);
+  setInterval(() => TABLETS.forEach(refreshTablet), 60000);
+  checkBoot();
+}
+
+/* ---------- sync monitor ---------- */
+function powershell(script) {
+  const bytes = new Uint8Array(script.length * 2);
+  for (let i = 0; i < script.length; i++) { bytes[i * 2] = script.charCodeAt(i) & 255; bytes[i * 2 + 1] = script.charCodeAt(i) >> 8; }
+  return desktop.childProcess.exec('powershell.exe -NoProfile -NonInteractive -EncodedCommand ' + btoa(String.fromCharCode(...bytes)), { timeout: 30000 });
+}
+
+const TASK_QUERY = `$ProgressPreference='SilentlyContinue'
+$t = Get-ScheduledTask -TaskName PhotoFrameSync -ErrorAction SilentlyContinue
+if (-not $t) { '{"task":false}'; exit }
+$i = $t | Get-ScheduledTaskInfo
+$last = $null; if ($i.LastRunTime) { $last = $i.LastRunTime.ToString('o') }
+$next = $null; if ($i.NextRunTime) { $next = $i.NextRunTime.ToString('o') }
+@{ task = $true; state = "$($t.State)"; last = $last; next = $next; result = $i.LastTaskResult } | ConvertTo-Json -Compress`;
+
+// Pure: turns what Windows and the last manual run say into one light and two lines.
+function judge(t, m, now) {
+  if (!t) return { level: '', head: 'Could not read the nightly job', detail: taskError };
+  if (!t.task) {
+    if (m) return { level: m.code === 0 ? 'ok' : 'bad', head: m.code === 0 ? 'Last manual sync worked' : 'Last manual sync failed', detail: when(m.at) + '. No nightly job on this PC.' };
+    return { level: '', head: 'No nightly job on this PC', detail: 'Nothing to watch here.' };
+  }
+  const last = t.last ? Date.parse(t.last) : 0;
+  const ran = last > Date.parse('2020-01-01') && t.result !== 267011;
+  const next = t.next ? ' Next run: ' + when(Date.parse(t.next)) + '.' : '';
+  if (t.state === 'Running') return { level: 'warn', head: 'Nightly sync is running', detail: '' };
+  if (t.state === 'Disabled') return { level: 'bad', head: 'Nightly job is turned off', detail: 'Enable PhotoFrameSync in Task Scheduler.' };
+  if (m && (!ran || m.at > last)) {
+    if (m.code !== 0) return { level: 'bad', head: 'Last sync failed', detail: 'Manual run, ' + when(m.at) + '.' + next };
+    if (now - m.at < STALE_HOURS * 3600000) return { level: 'ok', head: 'Photos are up to date', detail: 'Manual run, ' + when(m.at) + '.' + next };
+  }
+  if (!ran) return { level: 'warn', head: 'Nightly sync has not run yet', detail: next.trim() };
+  if (t.result !== 0 && t.result !== 267009) return { level: 'bad', head: 'Last sync failed', detail: 'Nightly run, ' + when(last) + ' (code ' + t.result + '). Press Sync now to see why.' };
+  const hours = Math.floor((now - last) / 3600000);
+  if (hours >= STALE_HOURS) return { level: 'bad', head: 'No sync for ' + hours + ' hours', detail: 'Last run ' + when(last) + '. The job only runs while someone is signed in to Windows.' };
+  return { level: 'ok', head: 'Photos are up to date', detail: 'Nightly run, ' + when(last) + '.' + next };
+}
+
+async function checkSync() {
+  try {
+    const r = await powershell(TASK_QUERY);
+    task = JSON.parse(r.stdout.trim()); taskError = '';
+  } catch (e) { task = null; taskError = 'Windows did not answer the question about the job. ' + e.message; }
+  try { canSync = await desktop.fs.exists(SYNC_DIR + '/sync.js') && await desktop.fs.exists(SYNC_DIR + '/album.txt'); } catch (e) { canSync = false; }
+  showSync();
+}
+
+function showSync() {
+  const v = syncing ? { level: 'warn', head: 'Syncing now…', detail: 'This takes a few minutes. Keep the app open.' } : judge(task, manual, Date.now());
+  $('syncCard').className = 'card ' + v.level;
+  $('syncHead').textContent = v.head;
+  $('syncDetail').textContent = v.detail;
+  $('syncNow').disabled = syncing || !canSync || task?.state === 'Running';
+  $('syncNote').textContent = canSync ? '' : 'Sync now needs sync.js and album.txt in C:\\PhotoFrameSync on this PC.';
+  if (manual && !syncing && $('syncLog').hidden) { $('syncLog').hidden = false; $('syncLog').textContent = manual.log; }
+  setTray(v);
+  if (v.level === 'bad' && v.head + v.detail !== lastAlert) {
+    lastAlert = v.head + v.detail;
+    desktop.notification.show({ body: 'Photo sync: ' + v.head + '. ' + v.detail.slice(0, 200) }).catch(() => {});
+  }
+  if (v.level === 'ok') lastAlert = '';
+}
+
+const hideLinks = (s) => s.replace(/https?:\/\/\S*(sharedalbum|sharedstreams|icloud)\S*/gi, '[iCloud link hidden]');
+
+async function syncNow() {
+  if (syncing || !canSync) return;
+  syncing = true; showSync();
+  let log = '';
+  const add = (chunk) => { log = (log + chunk).slice(-6000); $('syncLog').hidden = false; $('syncLog').textContent = hideLinks(log); $('syncLog').scrollTop = 1e6; };
+  add('Starting…\n');
+  const finish = async (code) => {
+    if (!syncing) return;
+    syncing = false;
+    manual = { at: Date.now(), code, log: hideLinks(log) };
+    await desktop.fs.writeFile(home + '/photoframe-manager.json', JSON.stringify(manual), 'utf8').catch(() => {});
+    await checkSync();
+  };
+  try {
+    const node = await desktop.fs.exists('C:/Program Files/nodejs/node.exe') ? 'C:/Program Files/nodejs/node.exe' : 'node';
+    const p = desktop.childProcess.spawn(node, ['sync.js'], { cwd: SYNC_DIR });
+    p.stdout.on('data', add);
+    p.stderr.on('data', add);
+    p.on('error', (e) => { add('\n' + e.message); finish(-1); });
+    p.on('close', (code) => finish(code ?? -1));
+    p.stdin.end().catch(() => {});
+  } catch (e) { add('\n' + e.message); finish(-1); }
+}
+
+/* ---------- tray ---------- */
+function icon(color) {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d');
+  g.fillStyle = color; g.beginPath(); g.arc(32, 32, 28, 0, 7); g.fill();
+  g.strokeStyle = '#fff'; g.lineWidth = 5; g.strokeRect(19, 17, 26, 30);
+  return c.toDataURL('image/png');
+}
+function setTray(v) {
+  const color = { ok: '#15803d', warn: '#d97706', bad: '#c62828' }[v.level] || '#64748b';
+  desktop.tray.set({
+    icon: icon(color), iconIsTemplate: false, title: 'Photo sync', toolTip: v.head.slice(0, 100),
+    menu: [
+      { label: v.head, enabled: false },
+      { type: 'separator' },
+      { label: 'Open manager', click: () => desktop.window.show() },
+      { label: 'Sync now', enabled: canSync && !syncing, click: () => syncNow() }
+    ]
+  }).catch(() => {});
+}
+
+/* ---------- tablets (Fully Kiosk Remote Administration) ---------- */
+async function passwords() {
+  try { return JSON.parse(await desktop.fs.readFile(home + '/photoframe-tablet-passwords.json', 'utf8')); }
+  catch (e) { if (String(e.message).startsWith('ENOENT')) return {}; throw e; }
+}
+
+// The address (with the password) goes to curl on its input, never on the command line.
+async function fully(t, cmd, outFile) {
+  const pw = (await passwords())[t.id];
+  let url = 'http://' + t.ip + ':2323/' + cmd + '?type=json';
+  if (pw) url += '&password=' + encodeURIComponent(pw);
+  let config = 'url = "' + url + '"\n';
+  if (outFile) config += 'output = "' + outFile + '"\n';
+  const r = await desktop.childProcess.exec('curl.exe -sS --max-time 10 -K -', { input: config, timeout: 15000 });
+  if (r.code !== 0) throw new Error('Cannot reach the tablet. Check that it is on and Remote Administration is on.');
+  return r.stdout;
+}
+
+function reply(text) {
+  let o; try { o = JSON.parse(text); } catch (e) { throw new Error('The tablet sent an answer this app does not understand. It may need a password.'); }
+  if (o.status === 'Error') throw new Error('Tablet says: ' + o.statustext);
+  return o;
+}
+
+function buildTablet(t) {
+  const card = el('section', '', 'card');
+  card.append(el('h2', t.name));
+  const head = el('div', '', 'big'); head.append(el('span', '', 'dot'), t.headText = el('span', 'Checking…'));
+  t.card = card; t.detail = el('div', '', 'mute'); t.msg = el('div', '', 'mute');
+  const buttons = el('div', '', 'row');
+  [['Screen dark', 'startScreensaver'], ['Wake', 'stopScreensaver'], ['Reload page', 'loadStartUrl'], ['Restart kiosk', 'restartApp']].forEach(([label, cmd]) => {
+    const b = el('button', label, 'alt');
+    b.onclick = async () => {
+      b.disabled = true; t.msg.textContent = label + '…';
+      try { reply(await fully(t, cmd)); t.msg.textContent = label + ': sent.'; setTimeout(() => refreshTablet(t), 3000); }
+      catch (e) { t.msg.textContent = e.message; }
+      b.disabled = false;
+    };
+    buttons.append(b);
+  });
+  const shotBtn = el('button', 'Screenshot'); buttons.append(shotBtn);
+  const img = el('img', '', 'shot'); img.hidden = true; img.alt = t.name + ' screenshot';
+  shotBtn.onclick = async () => {
+    shotBtn.disabled = true; t.msg.textContent = 'Taking screenshot…';
+    const file = tmp + '/fire-tablet-' + t.id + '.png';
+    try {
+      await fully(t, 'getScreenshot', file);
+      const data = await desktop.fs.readFile(file, 'base64');
+      if (!data.startsWith('iVBOR') && !data.startsWith('/9j/')) { reply(await desktop.fs.readFile(file, 'utf8')); throw new Error('No picture came back.'); }
+      img.src = 'data:image/' + (data[0] === 'i' ? 'png' : 'jpeg') + ';base64,' + data; img.hidden = false;
+      t.msg.textContent = 'Taken ' + new Date().toLocaleTimeString() + '.';
+    } catch (e) { t.msg.textContent = e.message; }
+    await desktop.fs.rm(file, { force: true }).catch(() => {});
+    shotBtn.disabled = false;
+  };
+  const pwRow = el('div', '', 'row');
+  const pwIn = el('input'); pwIn.type = 'password'; pwIn.placeholder = 'Remote Admin password'; pwIn.autocomplete = 'off';
+  const pwSave = el('button', 'Save', 'alt');
+  pwSave.onclick = async () => {
+    if (!pwIn.value) return;
+    try {
+      const all = await passwords(); all[t.id] = pwIn.value;
+      await desktop.fs.writeFile(home + '/photoframe-tablet-passwords.json', JSON.stringify(all), 'utf8');
+      pwIn.value = ''; t.msg.textContent = 'Password saved on this PC.'; refreshTablet(t);
+    } catch (e) { t.msg.textContent = 'Could not save: ' + e.message; }
+  };
+  pwRow.append(pwIn, pwSave); t.pwRow = pwRow; pwRow.hidden = true;
+  card.append(head, t.detail, buttons, pwRow, t.msg, img);
+  $('tablets').append(card);
+}
+
+async function refreshTablet(t) {
+  try {
+    const d = reply(await fully(t, 'getDeviceInfo'));
+    const bits = [];
+    if (d.batteryLevel !== undefined) bits.push('Battery ' + d.batteryLevel + '%' + ((d.isPlugged ?? d.plugged) ? ', charging' : ''));
+    const dark = d.isInScreensaver ?? d.screensaverOn;
+    if (dark !== undefined) bits.push(dark ? 'screen dark' : 'screen showing');
+    const page = d.currentPage || d.currentPageUrl;
+    if (page) bits.push(String(page).split('?')[0].slice(0, 60));
+    t.card.className = 'card ok'; t.headText.textContent = 'Online';
+    t.detail.textContent = bits.join(' · '); t.pwRow.hidden = true;
+  } catch (e) {
+    t.card.className = 'card bad'; t.headText.textContent = 'Not responding';
+    t.detail.textContent = e.message; t.pwRow.hidden = !/password|login|understand/i.test(e.message);
+  }
+}
+
+/* ---------- start with Windows ---------- */
+async function findShortcut(dir, depth) {
+  let entries; try { entries = await desktop.fs.readdir(dir); } catch (e) { return null; }
+  for (const f of entries) {
+    if (f.isFile && /^fire tablet manager.*\.lnk$/i.test(f.name)) return { dir, name: f.name };
+  }
+  for (const f of entries) {
+    if (f.isDirectory && depth > 0 && f.name.toLowerCase() !== 'startup') { const hit = await findShortcut(dir + '/' + f.name, depth - 1); if (hit) return hit; }
+  }
+  return null;
+}
+
+async function checkBoot() {
+  const programs = home + '/AppData/Roaming/Microsoft/Windows/Start Menu/Programs';
+  const startup = programs + '/Startup';
+  const btn = $('bootBtn');
+  try {
+    const on = await findShortcut(startup, 0);
+    if (on) {
+      $('bootText').textContent = 'Starts when you sign in to Windows.';
+      btn.hidden = false; btn.textContent = 'Stop starting with Windows';
+      btn.onclick = () => desktop.shell.trashItem((on.dir + '/' + on.name).replace(/\//g, '\\')).then(checkBoot, (e) => { $('bootText').textContent = e.message; });
+      return;
+    }
+    const src = await findShortcut(programs, 3) || await findShortcut(home + '/Desktop', 0) || await findShortcut(home + '/OneDrive/Desktop', 0);
+    if (src) {
+      $('bootText').textContent = 'Does not start with Windows yet.';
+      btn.hidden = false; btn.textContent = 'Start with Windows';
+      btn.onclick = () => desktop.fs.copyFile(src.dir + '/' + src.name, startup + '/' + src.name).then(checkBoot, (e) => { $('bootText').textContent = e.message; });
+    } else {
+      btn.hidden = true;
+      $('bootText').textContent = 'To start with Windows: press Win+R, type shell:startup, and drag a shortcut to this app into that folder.';
+    }
+  } catch (e) { $('bootText').textContent = 'Could not check startup: ' + e.message; }
+}
+</script>
+</body>
+</html>

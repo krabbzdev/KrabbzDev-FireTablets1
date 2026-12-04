@@ -8,6 +8,7 @@ Start with [HANDOFF.md](HANDOFF.md) (2026-12-04): current state, open items and 
 | Folder | What it does | Imported from |
 |---|---|---|
 | `photo-frame/` | iCloud shared album slideshow, nightly sync, installer, Tablet Control, paused Cloudflare Worker | `krabbzdev/KrabbzDev-PhotoFrame` @ a0ebd75 |
+| `manager-app/` | Windows desktop app to control both tablets and watch the nightly sync | new here |
 | `flight-tracker/` | Weather and live plane map kiosk. Leave it alone unless asked. | `krabbzdev/KrabbzDev-FireTabletProject1` @ d099218 |
 
 The code was copied without its earlier git history, which stays in the two original repos.
