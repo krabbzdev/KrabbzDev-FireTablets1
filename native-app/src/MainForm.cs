@@ -511,13 +511,15 @@ namespace FireTabletManager
             // What the tracker screen shows.
             var showNote = Ui.Label("", true);
             var parts = new[] { "weather", "Weather panel (left side)", "forecast", "5-day forecast (bottom row)", "overhead", "Big flight card when a plane is overhead",
+                "ovAirline", "On the big card: airline or owner", "ovRoute", "On the big card: route (from \u2192 to)", "ovProgress", "On the big card: how far along the route, and time to go",
+                "ovType", "On the big card: aircraft brand, type and code", "ovReg", "On the big card: tail number", "ovStats", "On the big card: altitude, speed and age", "ovPhoto", "On the big card: photo of the plane",
                 "rings", "Distance rings on the map", "cards", "Plane cards on the map", "airline", "On plane cards: airline or owner", "type", "On plane cards: aircraft type",
                 "route", "On plane cards: route (from \u2192 to)", "altspeed", "On plane cards: altitude and speed" };
             var switches = new List<Control> { Ui.Label("WHAT TO SHOW", true, 8f, true) };
             for (int i = 0; i < parts.Length; i += 2)
             {
                 string key = parts[i];
-                var sw = new Toggle { Text = parts[i + 1], AutoSize = true, Checked = !settings.Hides(key), Margin = new Padding(key == "airline" || key == "type" || key == "route" || key == "altspeed" ? 22 : 0, 0, 0, 6) };
+                var sw = new Toggle { Text = parts[i + 1], AutoSize = true, Checked = !settings.Hides(key), Margin = new Padding(key == "airline" || key == "type" || key == "route" || key == "altspeed" || key.StartsWith("ov") && key != "overhead" ? 22 : 0, 0, 0, 6) };
                 sw.CheckedChanged += (s, e) =>
                 {
                     var hidden = (settings.TrackerHide ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Where(k => k != key).ToList();

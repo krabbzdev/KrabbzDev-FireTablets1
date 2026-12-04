@@ -66,7 +66,7 @@ namespace FireTabletManager
         public double? MapLat { get; set; }
         public double? MapLon { get; set; }
         public string TrackerHide { get; set; }     // parts of the tracker screen switched off, such as "route,forecast"
-        public static readonly string[] TrackerParts = { "weather", "forecast", "cards", "airline", "type", "route", "altspeed", "rings", "overhead" };
+        public static readonly string[] TrackerParts = { "weather", "forecast", "cards", "airline", "type", "route", "altspeed", "rings", "overhead", "ovAirline", "ovRoute", "ovProgress", "ovType", "ovReg", "ovStats", "ovPhoto" };
         public bool Hides(string part) { return Array.IndexOf((TrackerHide ?? "").Split(','), part) >= 0; }
         public string MapLabel { get; set; }        // the address the map is centred on, as found
         public string PiAddress { get; set; }       // the ADS-B receiver, such as 192.168.1.20:8080

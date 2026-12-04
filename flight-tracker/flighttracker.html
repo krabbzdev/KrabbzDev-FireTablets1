@@ -586,7 +586,7 @@
       var o = rt.origin, d2 = rt.destination;
       routeHtml = '<div class="fro">' + esc(o.iata_code || o.icao_code || '') + '<span class="arr">✈</span>' + esc(d2.iata_code || d2.icao_code || '') + '</div>' +
         '<div class="rcity">' + esc((o.municipality || o.name || '') + '  →  ' + (d2.municipality || d2.name || '')) + '</div>';
-      if (typeof a.lat === 'number' && typeof o.latitude === 'number' && typeof d2.latitude === 'number') {
+      if (shows('ovProgress') && typeof a.lat === 'number' && typeof o.latitude === 'number' && typeof d2.latitude === 'number') {
         var total = nm(o.latitude, o.longitude, d2.latitude, d2.longitude), left = nm(a.lat, a.lon, d2.latitude, d2.longitude);
         var pct = total > 0 ? Math.max(2, Math.min(98, Math.round((1 - left / total) * 100))) : 50;
         var mins = (typeof a.gs === 'number' && a.gs > 50) ? Math.round(left / a.gs * 60) : 0;
@@ -599,12 +599,12 @@
     if (old && old.parentNode) old.parentNode.removeChild(old);
     var html = '<div id="ovwrap"><div id="ovmain"><div class="ovhead">' + (code ? '<div class="alt">' + esc(code) + '</div>' : '') +
       '<div class="fcs">' + flip(cs) + '</div></div>' +
-      (op ? '<div class="fop">' + esc(op) + '</div>' : '') +
-      routeHtml +
-      (ty ? typeRow : '') +
-      (a.r && a.r !== cs ? '<div class="rgl"><b>' + esc(a.r) + '</b>' + 'flying as ' + esc(cs) + '</div>' : '') +
+      (op && shows('ovAirline') ? '<div class="fop">' + esc(op) + '</div>' : '') +
+      (shows('ovRoute') ? routeHtml : '') +
+      (ty && shows('ovType') ? typeRow : '') +
+      (shows('ovReg') && a.r && a.r !== cs ? '<div class="rgl"><b>' + esc(a.r) + '</b>' + 'flying as ' + esc(cs) + '</div>' : '') +
       '</div><div id="ovside"><div id="ovslot"></div><div id="ovcred"></div></div>' +
-      '<div id="ovstats">' + grp('ALT', alt) + grp('SPEED', spd) + (age ? grp('AGE', age) : '') + '</div>' +
+      (shows('ovStats') ? '<div id="ovstats">' + grp('ALT', alt) + grp('SPEED', spd) + (age ? grp('AGE', age) : '') + '</div>' : '') +
       (over.length > 1 ? '<div id="ovmore">+ ' + (over.length - 1) + ' more overhead</div>' : '') + '</div>';
     $('plist').innerHTML = html;
     var slot = $('ovslot');
@@ -613,9 +613,9 @@
       if (old.getAttribute('data-shown') === '1') { $('ovside').className = 'on'; $('ovmain').className = 'hasph'; var oc = $('ovcred'); if (oc && photos[hex]) oc.innerHTML = photos[hex].site === 'Wikipedia' ? 'Stock photo of the model &middot; Wikipedia' : '&copy; ' + esc(photos[hex].by || 'photographer') + ' &middot; Planespotters.net'; }
     } else {
       slot.innerHTML = '<div id="ovphoto" data-hex="' + esc(hex) + '"></div>';
-      requestPhoto(hex, a.r, a.desc || a.t);
+      if (shows('ovPhoto')) { requestPhoto(hex, a.r, a.desc || a.t); }
     }
-    showPhoto(hex);
+    if (shows('ovPhoto')) { showPhoto(hex); }
   }
 
   function planesMsg(m) { setText('psub', ''); $('plist').innerHTML = '<div id="pmsg">' + esc(m) + '</div>'; }
