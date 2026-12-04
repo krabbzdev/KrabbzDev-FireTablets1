@@ -76,7 +76,7 @@ namespace FireTabletManager
         }
 
         // Runs sync.js once. Calls back with each line, links hidden; returns the saved result.
-        public static ManualRun Run(Action<string> line)
+        public static ManualRun Run(Action<string> line, bool full = false)
         {
             var log = new StringBuilder();
             Action<string> add = text =>
@@ -91,7 +91,7 @@ namespace FireTabletManager
             {
                 string node = NodePath();
                 if (node == null) throw new Exception("Node.js is not installed on this PC. Use Install Node.js.");
-                var start = new ProcessStartInfo(node, "sync.js")
+                var start = new ProcessStartInfo(node, full ? "sync.js --full" : "sync.js")
                 {
                     WorkingDirectory = Folder, UseShellExecute = false, CreateNoWindow = true,
                     RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true,

@@ -3,6 +3,7 @@ places.json
 config.js
 tracker-config.js
 tracker-adsb.js
+synced.json
 photos/
 photoframe-tablet-passwords.json
 *.zip

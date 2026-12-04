@@ -29,6 +29,11 @@ var sync = require('./sync.js');
   assert.deepStrictEqual(sync.frameSettings(dir), { offStart: 23, offEnd: 6, seconds: 45 });
   fs.writeFileSync(path.join(dir, 'frame-settings.json'), '{"offStart":99,"offEnd":6,"seconds":"<script>"}');
   assert.deepStrictEqual(sync.frameSettings(dir), {});
+  // only new or changed photos, or ones a tablet lacks, are downloaded
+  var seen = { photos: { a: { k: '1' }, b: { k: '2' }, c: { k: '3' } }, tablets: { '10.0.0.1': ['a', 'b', 'c'], '10.0.0.2': ['a'] } };
+  assert.deepStrictEqual(sync.missing(['a', 'b', 'c', 'd'], { a: '1', b: 'changed', c: '3', d: '4' }, seen, ['10.0.0.1']), ['b', 'd']);
+  assert.deepStrictEqual(sync.missing(['a', 'c'], { a: '1', c: '3' }, seen, ['10.0.0.1', '10.0.0.2']), ['c']);
+  assert.deepStrictEqual(sync.readSynced(path.join(dir, 'nope.json')), { photos: {}, tablets: {} });
   // send-tracker: a fake tablet that fetches the file it is told to load
   var http = require('http'), send = require('./send-tracker.js');
   fs.writeFileSync(path.join(dir, 'tracker.html'), '<html>tracker</html>');

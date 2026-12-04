@@ -65,6 +65,7 @@ namespace FireTabletManager
         public double? WeatherLon { get; set; }
         public double? MapLat { get; set; }
         public double? MapLon { get; set; }
+        public string MapLabel { get; set; }        // the address the map is centred on, as found
         public string PiAddress { get; set; }       // the ADS-B receiver, such as 192.168.1.20:8080
 
         // Runs again through the day: the extra lines for the PowerShell that registers the job.
@@ -139,6 +140,8 @@ namespace FireTabletManager
             if (Array.IndexOf(RepeatChoices, SyncEveryHours) < 0) SyncEveryHours = 0;
             TrackerPlace = Regex.Replace(TrackerPlace ?? "", @"[^\p{L}\p{N} ,.'-]", "").Trim();
             if (TrackerPlace.Length > 40) TrackerPlace = TrackerPlace.Substring(0, 40);
+            MapLabel = Regex.Replace(MapLabel ?? "", @"[^\p{L}\p{N} ,.'#/-]", "").Trim();
+            if (MapLabel.Length > 120) MapLabel = MapLabel.Substring(0, 120);
             if (!Regex.IsMatch(TrackerTz ?? "", @"^[A-Za-z_/+-]{1,40}$")) TrackerTz = "";
             if (!Regex.IsMatch(PiAddress ?? "", @"^[A-Za-z0-9.-]{1,60}(:\d{1,5})?$")) PiAddress = "";
             if (WeatherLat == null || WeatherLon == null || Math.Abs(WeatherLat.Value) > 90 || Math.Abs(WeatherLon.Value) > 180) WeatherLat = WeatherLon = null;
@@ -182,7 +185,8 @@ namespace FireTabletManager
                 (TrackerPlace.Length > 0 ? ",\"place\":\"" + TrackerPlace.Replace("'", "\\u0027") + "\"" : "") + (TrackerTz.Length > 0 ? ",\"tz\":\"" + TrackerTz + "\"" : "") +
                 (PiAddress.Length > 0 ? ",\"pi\":\"" + PiAddress + "\"" : "") +
                 (WeatherLat != null ? ",\"lat\":" + Num(WeatherLat.Value) + ",\"lon\":" + Num(WeatherLon.Value) : "") +
-                (MapLat != null ? ",\"mapLat\":" + Num(MapLat.Value) + ",\"mapLon\":" + Num(MapLon.Value) : "") + "};\n";
+                (MapLat != null ? ",\"mapLat\":" + Num(MapLat.Value) + ",\"mapLon\":" + Num(MapLon.Value)
+                    : WeatherLat != null ? ",\"mapLat\":" + Num(WeatherLat.Value) + ",\"mapLon\":" + Num(WeatherLon.Value) : "") + "};\n"; // no map address: centre on the weather town
         }
     }
 
@@ -373,20 +377,55 @@ namespace FireTabletManager
     }
 
     // Finds a town's position and time zone by name (Open-Meteo's free place search).
-    public class Place { public string Name; public double Lat, Lon; public string Tz; }
+    public class Place { public string Name, Detail; public double Lat, Lon; public string Tz; public override string ToString() { return Detail ?? Name; } }
     public static class Places
     {
-        public static string Url(string name) { return "https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&format=json&name=" + Uri.EscapeDataString(name.Trim()); }
+        public static string Url(string name) { return "https://geocoding-api.open-meteo.com/v1/search?count=8&language=en&format=json&name=" + Uri.EscapeDataString(name.Trim()); }
+        public static string AddressUrl(string address) { return "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&q=" + Uri.EscapeDataString(address.Trim()); }
 
-        public static Place Read(string json)
+        static string Get(string url)
         {
+            System.Net.ServicePointManager.SecurityProtocol |= System.Net.SecurityProtocolType.Tls12;
+            using (var web = new System.Net.WebClient { Encoding = System.Text.Encoding.UTF8 })
+            {
+                web.Headers["User-Agent"] = "KrabbzDev-FireTabletMonitor (github.com/krabbzdev/KrabbzDev-FireTablets1)";
+                return web.DownloadString(url);
+            }
+        }
+
+        // Cities and towns by name (Open-Meteo). "Clearwater, FL" searches for "Clearwater".
+        public static List<Place> Cities(string typed) { return ReadCities(Get(Url(typed.Split(',')[0]))); }
+        // Street addresses (OpenStreetMap Nominatim).
+        public static List<Place> Addresses(string typed) { return ReadAddresses(Get(AddressUrl(typed))); }
+
+        public static List<Place> ReadCities(string json)
+        {
+            var found = new List<Place>();
             var d = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(json);
             object list;
-            if (d == null || !d.TryGetValue("results", out list) || !(list is System.Collections.ArrayList) || ((System.Collections.ArrayList)list).Count == 0) return null;
-            var r = (Dictionary<string, object>)((System.Collections.ArrayList)list)[0];
-            object v;
-            string region = r.TryGetValue("admin1", out v) && v != null ? ", " + v : "";
-            return new Place { Name = r["name"] + region, Lat = Convert.ToDouble(r["latitude"]), Lon = Convert.ToDouble(r["longitude"]), Tz = r.TryGetValue("timezone", out v) && v != null ? v.ToString() : "" };
+            if (d == null || !d.TryGetValue("results", out list) || !(list is System.Collections.ArrayList)) return found;
+            foreach (Dictionary<string, object> r in (System.Collections.ArrayList)list)
+            {
+                object v;
+                string region = r.TryGetValue("admin1", out v) && v != null ? ", " + v : "";
+                string country = r.TryGetValue("country_code", out v) && v != null ? " (" + v + ")" : "";
+                found.Add(new Place { Name = r["name"] + region, Detail = r["name"] + region + country, Lat = Convert.ToDouble(r["latitude"]), Lon = Convert.ToDouble(r["longitude"]), Tz = r.TryGetValue("timezone", out v) && v != null ? v.ToString() : "" });
+            }
+            return found;
+        }
+
+        public static List<Place> ReadAddresses(string json)
+        {
+            var found = new List<Place>();
+            var list = new JavaScriptSerializer().Deserialize<List<Dictionary<string, object>>>(json);
+            if (list == null) return found;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            foreach (var r in list)
+            {
+                string name = Convert.ToString(r["display_name"]);
+                found.Add(new Place { Name = name, Detail = name, Lat = Convert.ToDouble(r["lat"], inv), Lon = Convert.ToDouble(r["lon"], inv), Tz = "" });
+            }
+            return found;
         }
     }
 

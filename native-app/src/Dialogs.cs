@@ -91,6 +91,47 @@ namespace FireTabletManager
             return changed;
         }
 
+        // Type, search, pick one of the results. Null if the person cancels.
+        public static Place PickPlace(IWin32Window owner, string title, string hint, Func<string, List<Place>> search)
+        {
+            using (var form = Ui.Dialog(title, 520, 380))
+            {
+                Place picked = null;
+                var box = Ui.Box(360);
+                var results = new ListBox { Width = 470, Height = 170, BackColor = Ui.Soft, ForeColor = Ui.Ink, BorderStyle = BorderStyle.None, IntegralHeight = false, Margin = new Padding(0, 4, 0, 8) };
+                var status = Ui.Label(hint, true);
+                status.MaximumSize = new System.Drawing.Size(470, 0);
+                var find = Ui.Button("Search", "search", null, true);
+                var use = Ui.Button("Use this one", null, true);
+                use.Enabled = false;
+                find.Click += async (s, e) =>
+                {
+                    string typed = box.Text.Trim();
+                    if (typed.Length < 2) return;
+                    find.Enabled = false; status.Text = "Searching...";
+                    try
+                    {
+                        var found = await Task.Run(() => search(typed));
+                        if (form.IsDisposed) return;
+                        results.Items.Clear();
+                        foreach (var place in found) results.Items.Add(place);
+                        status.Text = found.Count == 0 ? "Nothing found. Check the spelling, or type less." : "Pick one, then press Use this one.";
+                        if (found.Count > 0) results.SelectedIndex = 0;
+                    }
+                    catch (Exception ex) { if (!form.IsDisposed) status.Text = "The search did not work: " + ex.Message; }
+                    if (!form.IsDisposed) find.Enabled = true;
+                };
+                results.SelectedIndexChanged += (s, e) => use.Enabled = results.SelectedItem != null;
+                results.DoubleClick += (s, e) => { if (results.SelectedItem != null) { picked = (Place)results.SelectedItem; form.DialogResult = DialogResult.OK; } };
+                use.Click += (s, e) => { picked = (Place)results.SelectedItem; form.DialogResult = DialogResult.OK; };
+                var body = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, Padding = new Padding(18), WrapContents = false };
+                body.Controls.AddRange(new Control[] { Ui.Row(box, find), status, results, use });
+                form.Controls.Add(body);
+                form.AcceptButton = find;
+                return form.ShowDialog(owner) == DialogResult.OK ? picked : null;
+            }
+        }
+
         // A new name for a tablet, or null if the person cancels. Only the name in this app changes.
         public static string Rename(IWin32Window owner, string current)
         {

@@ -126,6 +126,21 @@ function parseGps(b) { // b = a JPEG (Buffer)
   } catch (e) { /* EXIF cut off or malformed: no location */ }
   return null;
 }
+// What each tablet already has, so photos are not downloaded and sent again. No photos are kept here, only their names.
+// { photos: { guid: { k: checksum, p: place } }, tablets: { ip: [guid] } }
+var SYNCED_FILE = path.join(__dirname, 'synced.json');
+function readSynced(file) {
+  try { var m = JSON.parse(fs.readFileSync(file || SYNCED_FILE, 'utf8')); if (m && m.photos && m.tablets) { return m; } } catch (e) { /* first run */ }
+  return { photos: {}, tablets: {} };
+}
+// Which photos must be downloaded: any that some tablet lacks, or that changed in the album.
+function missing(guids, wanted, synced, ips) {
+  return guids.filter(function (g) {
+    var known = synced.photos[g];
+    if (!known || known.k !== wanted[g]) { return true; }
+    return ips.some(function (ip) { return (synced.tablets[ip] || []).indexOf(g) < 0; });
+  });
+}
 var PLACES_FILE = path.join(__dirname, 'places.json'), places = {}; try { places = JSON.parse(fs.readFileSync(PLACES_FILE, 'utf8')); } catch (e) { /* first run */ }
 var lastLookup = 0;
 async function placeName(gps) { // coordinates are rounded to ~1 km before they leave this PC; answers are remembered in places.json
@@ -173,7 +188,7 @@ function push(zipBuf, to) { // to = { ip, id, dirs } to send somewhere other tha
   if (to) { TABLET = to.ip; PW_ID = to.id; }
   var pw; try { pw = JSON.parse(fs.readFileSync(PW_FILE, 'utf8'))[PW_ID]; } catch (e) { /* none */ }
   var q = pw ? 'password=' + encodeURIComponent(pw) + '&' : ''; // no saved password: the tablet has none set
-  var DIRS = (to && to.dirs) || [DEST, '/sdcard/' + DEST, '/storage/emulated/0/' + DEST], fetched = false, srv;
+  var DIRS = (to && to.dirs) || ['/sdcard/' + DEST, '/storage/emulated/0/' + DEST, DEST], fetched = false, srv;
   var sent = new Promise(function (ok) { srv = http.createServer(function (req, res) {
     res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': zipBuf.length });
     res.end(zipBuf, function () { fetched = true; ok(); });
@@ -182,13 +197,16 @@ function push(zipBuf, to) { // to = { ip, id, dirs } to send somewhere other tha
   return new Promise(function (resolve, reject) {
     var timer = setTimeout(function () { srv.close(); reject(new Error('The tablet never downloaded the zip (is it on, and is Remote Administration on?)')); }, 300000);
     srv.listen(0, '0.0.0.0', async function () {
-      var url = 'http://' + myIp() + ':' + srv.address().port + '/photoframe.zip', last = '';
+      var url = 'http://' + myIp() + ':' + srv.address().port + '/photoframe.zip', last = '', tried = [];
       try {
         for (var i = 0; i < DIRS.length; i++) {
           var r = await fetch('http://' + TABLET + ':2323/loadZipFile?' + q + 'type=json&dir=' + encodeURIComponent(DIRS[i]) + '&url=' + encodeURIComponent(url));
           last = (await r.text()).slice(0, 160);
-          console.log('Folder "' + DIRS[i] + '": tablet answered HTTP ' + r.status + ' ' + last);
-          if (r.ok && !/"status"\s*:\s*"Error"/i.test(last)) {
+          var accepted = r.ok && !/"status"\s*:\s*"Error"/i.test(last);
+          // A folder the tablet turns down is normal (the next spelling is tried), so only the outcome is reported.
+          if (accepted) { console.log('The tablet is fetching the files into ' + DIRS[i] + '.'); }
+          else { tried.push('Folder "' + DIRS[i] + '": HTTP ' + r.status + ' ' + last); }
+          if (accepted) {
             var patience; await Promise.race([sent, new Promise(function (r) { patience = setTimeout(r, 120000); })]); clearTimeout(patience); // or the script lingers
             await wait(3000); // let it finish unpacking
             clearTimeout(timer); srv.close();
@@ -196,7 +214,7 @@ function push(zipBuf, to) { // to = { ip, id, dirs } to send somewhere other tha
             return resolve(DIRS[i]);
           }
         }
-        throw new Error('The tablet refused the files every way I tried: ' + last + '\nLook at the tablet screen: if it asks for permission to access files, tap Allow, then run this again.');
+        throw new Error('The tablet refused the files every way I tried:\n' + tried.join('\n') + '\nLook at the tablet screen: if it asks for permission to access files, tap Allow, then run this again.');
       } catch (e) { clearTimeout(timer); srv.close(); reject(e.cause ? new Error('Cannot reach the tablet at ' + TABLET + ': ' + e.message) : e); }
     });
   });
@@ -222,32 +240,45 @@ async function main() {
   if (!guids.length) { console.error('No photos found in that album.'); process.exit(1); }
   if (photos.length > guids.length) { console.log('The album has ' + photos.length + ' items. ' + (photos.length - guids.length) + ' are videos or have no picture to show, so ' + guids.length + ' photos are used.'); }
 
-  var result = await download(host, token, guids.map(function (g) { return { guid: g, checksum: wanted[g] }; }), undefined,
-    function (n, total) { progress(5 + 75 * n / total, 'Downloading photo ' + n + ' of ' + total); });
+  var list = frames(), ips = list.map(function (t) { return t.ip; });
+  var synced = args.indexOf('--full') >= 0 || !push_ ? { photos: {}, tablets: {} } : readSynced();
+  var need = missing(guids, wanted, synced, ips);
+  if (need.length < guids.length) { console.log((guids.length - need.length) + ' photos are already on the tablet. ' + need.length + ' new to download.'); }
+  var result = need.length ? await download(host, token, need.map(function (g) { return { guid: g, checksum: wanted[g] }; }), undefined,
+    function (n, total) { progress(5 + 75 * n / total, 'Downloading ' + (total < guids.length ? 'new ' : '') + 'photo ' + n + ' of ' + total); }) : { got: {}, failed: [] };
   var files = [], names = []; // everything stays in memory: nothing is written to this PC
   for (var i = 0; i < guids.length; i++) {
-    var data = result.got[guids[i]];
-    if (!data) { continue; }
-    var name = guids[i].replace(/[^A-Za-z0-9-]/g, '') + '.jpg', gps = parseGps(data), m = meta[guids[i]];
-    files.push({ name: name, data: data }); names.push({ u: name, d: m.d, c: m.c, p: gps ? await placeName(gps) : '' }); // u = file, d = date taken, c = caption, p = place
+    var data = result.got[guids[i]], kept = need.indexOf(guids[i]) < 0 ? synced.photos[guids[i]] : null;
+    if (!data && !kept) { continue; }
+    var name = guids[i].replace(/[^A-Za-z0-9-]/g, '') + '.jpg', m = meta[guids[i]], place;
+    if (data) { var gps = parseGps(data); place = gps ? await placeName(gps) : ''; files.push({ name: name, data: data, guid: guids[i] }); synced.photos[guids[i]] = { k: wanted[guids[i]], p: place }; }
+    else { place = kept.p || ''; }
+    names.push({ u: name, d: m.d, c: m.c, p: place, g: guids[i] }); // u = file, d = date taken, c = caption, p = place
   }
+  var onTablet = names.map(function (n) { return n.g; });
+  names.forEach(function (n) { delete n.g; });
   result.failed.forEach(function (x) { console.error('skip ' + x.guid.replace(/[^A-Za-z0-9-]/g, '') + '.jpg: ' + x.why); });
   if (result.failed.length) { console.error(result.failed.length + ' of ' + guids.length + ' photo(s) still failed after 3 tries.'); }
   if (!names.length) { console.error('No photos could be downloaded; leaving the tablet as it is.'); process.exit(1); }
+  var photoFiles = files.slice();
   try { fs.writeFileSync(PLACES_FILE, JSON.stringify(places)); } catch (e) { /* cache only */ }
   files.push({ name: 'photos.js', data: Buffer.from('window.PHOTOS = ' + JSON.stringify(names) + ';\nwindow.SETTINGS = ' + JSON.stringify(frameSettings()) + ';\n') });
   files.push({ name: 'frame.html', data: fs.readFileSync(path.join(__dirname, 'worker', 'public', 'frame.html')) });
-  console.log(names.length + ' photos downloaded (in memory only)');
-  progress(82, 'Packing ' + names.length + ' photos');
+  var extras = files.slice(photoFiles.length);
+  console.log(photoFiles.length + ' photos downloaded (in memory only), ' + names.length + ' in the slideshow');
+  progress(82, 'Packing ' + photoFiles.length + ' photos');
   if (!push_) { return; }
-  var archive = zip(files), failed = 0;
-  var list = frames();
+  var failed = 0;
   for (var f = 0; f < list.length; f++) {
     TABLET = list[f].ip; PW_ID = list[f].id;
     try {
       progress(85 + 14 * f / list.length, 'Sending to tablet ' + (f + 1) + ' of ' + list.length);
-      var where = await push(archive);
-      console.log('Done. Photos are on ' + TABLET + ' in ' + where + '. It shows the new ones after its 4 AM reload (or reload the start page).');
+      var has = synced.tablets[TABLET] || [];
+      var send = photoFiles.filter(function (x) { return has.indexOf(x.guid) < 0 || need.indexOf(x.guid) >= 0; });   // only what this tablet lacks
+      var where = await push(zip(send.concat(extras)));
+      synced.tablets[TABLET] = onTablet;
+      try { fs.writeFileSync(SYNCED_FILE, JSON.stringify(synced)); } catch (e) { /* next sync sends everything again */ }
+      console.log('Done. ' + send.length + ' new photo(s) sent to ' + TABLET + ' in ' + where + '. It shows them within 10 minutes (or reload the start page).');
     } catch (e) { failed++; console.error(TABLET + ': ' + e.message); }
   }
   progress(100, 'Finished');
@@ -261,4 +292,4 @@ if (require.main === module) {
     process.exit(1);
   });
 }
-module.exports = { hostOf: hostOf, tokenOf: tokenOf, pick: pick, zip: zip, push: push, parseGps: parseGps, download: download, frameSettings: frameSettings };
+module.exports = { hostOf: hostOf, tokenOf: tokenOf, pick: pick, zip: zip, push: push, parseGps: parseGps, download: download, frameSettings: frameSettings, missing: missing, readSynced: readSynced };

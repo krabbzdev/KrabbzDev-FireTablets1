@@ -24,7 +24,7 @@ More Tablet Options can be added over time.
 
 - **Watches every tablet.** Online or offline, battery, what is on screen, and the type of tablet.
 - **Controls them.** Screen dark, wake, reload, screenshot, restart, and every Fully Kiosk setting.
-- **Syncs the photos.** On a schedule you choose (every 4 hours by default, or once a day), with a progress bar and a tray warning if a sync fails or stops running.
+- **Syncs the photos.** Only new photos are downloaded and sent. On a schedule you choose (every 4 hours by default, or once a day), with a progress bar and a tray warning if a sync fails or stops running.
 - **Turns screens off at night.** Off at 9 PM, on at 8 AM by default. Touch a dark screen and it goes dark again after a minute.
 - **Lives in the tray.** Right-click for each tablet's state, Sync now, all screens dark or awake, and updates.
 - **Updates itself** from this project's Releases.
@@ -74,7 +74,7 @@ The installer is not code-signed, so Windows may show a warning the first time.
 2. **In the app,** choose **Scan network** or **Add tablet**, then pick its Tablet Option.
 3. Use **Rename** on a tablet's page if you want a different name. Press **Log in** and type that Remote Admin password. It is kept on your PC only.
 4. **Photo frame:** on its page press **iCloud album link** and paste the album's public link, then **More > Set up nightly sync**, then **Sync now**.
-5. **Flight tracker:** on its page fill in **Location** (your town for the weather, and the map centre), pick where the plane data comes from, then press **Update this tablet**.
+5. **Flight tracker:** on its page fill in **Location** (search for your town for the weather, and your address for the map centre), pick where the plane data comes from, then press **Update this tablet**.
 6. **Settings > Screens:** choose the off and on hours, then **Save and send to tablets**.
 
 Only one PC should run the photo sync. It has to be switched on, with you signed in, at the scheduled time; if it was off, the sync runs when it is next on.

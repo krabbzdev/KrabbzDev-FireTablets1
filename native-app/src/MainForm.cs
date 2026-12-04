@@ -64,7 +64,7 @@ namespace FireTabletManager
             syncOverview = Ui.Chip("Checking...");
             syncCard = Ui.Stack(Ui.Label("PHOTO SYNC ON THIS PC", true, 8f, true), syncHead, syncBar, syncStep, syncDetail, syncSetup,
                 Ui.Row(syncNow, Ui.Button("iCloud album link", SetAlbum), showLog,
-                    Ui.Menu("More \u25BE", Ui.Item("Check again", async () => await CheckSync()), Ui.Item("Set up nightly sync", SetUpNightly), 
+                    Ui.Menu("More \u25BE", Ui.Item("Check again", async () => await CheckSync()), Ui.Item("Full sync (send every photo again)", FullSync), Ui.Item("Set up nightly sync", SetUpNightly), 
                         Ui.Item("Turn off nightly sync", RemoveNightly), Ui.Item("Install Node.js", InstallNode))),
                 log);
 
@@ -226,6 +226,9 @@ namespace FireTabletManager
             if (v.Light == Light.Ok) lastAlert = "";
         }
 
+        bool fullNext;
+        void FullSync() { if (Ui.Confirm(this, "Download every photo again and send them all to the tablet? Use this if photos are missing on the tablet.")) { fullNext = true; SyncNow(); } }
+
         async void SyncNow()
         {
             if (syncing || !Sync.Ready || !TryWriteSyncFiles()) return;
@@ -234,12 +237,13 @@ namespace FireTabletManager
             log.Clear();
             await CheckSync();
             SetProgress(0, "Starting");
+            bool full = fullNext; fullNext = false;
             await Task.Run(() => Sync.Run(line => BeginInvoke(new Action(() =>
             {
                 int percent; string step;
                 if (Progress.Read(line, out percent, out step)) SetProgress(percent, step);
                 else log.AppendText(line + "\r\n");
-            }))));
+            })), full));
             syncing = false;
             var done = Sync.ReadManual();
             if (done != null && done.Code == 0)
@@ -463,50 +467,44 @@ namespace FireTabletManager
             feeds.SelectedIndexChanged += (s, e) => { settings.AdsbSource = AppSettings.AdsbSources[feeds.SelectedIndex]; try { settings.Save(); } catch (Exception) { } result.Text = "Saved. Press Update this tablet to use it."; };
             var note = Ui.Label("Update this tablet puts the newest tracker page on the tablet, with your screen hours and plane data choice, and reloads it. Needs Node.js on this PC. The online choices are new and not yet proven on a tablet; FlyItaly also needs its key in tracker-adsb.js on the tablet.", true);
             note.MaximumSize = new Size(660, 0);
-            // Where: the weather place, the map centre and the receiver.
+            // Where: the weather town, the map address and the receiver.
             var inv = System.Globalization.CultureInfo.InvariantCulture;
-            var place = Ui.Box(220); place.Text = settings.TrackerPlace ?? "";
-            var mapLat = Ui.Box(100); mapLat.Text = settings.MapLat == null ? "" : settings.MapLat.Value.ToString(inv);
-            var mapLon = Ui.Box(100); mapLon.Text = settings.MapLon == null ? "" : settings.MapLon.Value.ToString(inv);
-            var pi = Ui.Box(180); pi.Text = settings.PiAddress ?? "";
-            var whereNote = Ui.Label(settings.WeatherLat == null ? "Not set: the page uses its built-in place." : "Weather is for " + settings.TrackerPlace + ".", true);
+            var weatherIs = Ui.Label("", false, 10f, true); var mapIs = Ui.Label("", false, 10f, true);
+            weatherIs.MaximumSize = mapIs.MaximumSize = new Size(430, 0);
+            var whereNote = Ui.Label("", true);
             whereNote.MaximumSize = new Size(660, 0);
-            Button saveWhere = null;
-            saveWhere = Ui.Button("Save location", async () =>
+            Action showWhere = () =>
             {
-                saveWhere.Enabled = false;
-                try
-                {
-                    string typed = place.Text.Trim();
-                    if (typed.Length > 0 && (typed != settings.TrackerPlace || settings.WeatherLat == null))
-                    {
-                        whereNote.Text = "Looking up " + typed + "...";
-                        var found = await Task.Run(() => { System.Net.ServicePointManager.SecurityProtocol |= System.Net.SecurityProtocolType.Tls12; using (var web = new System.Net.WebClient()) return Places.Read(web.DownloadString(Places.Url(typed.Split(',')[0]))); });
-                        if (found == null) { whereNote.Text = "Could not find that place. Try just the town name."; return; }
-                        settings.TrackerPlace = typed; settings.WeatherLat = found.Lat; settings.WeatherLon = found.Lon; settings.TrackerTz = found.Tz;
-                        if (mapLat.Text.Trim().Length == 0 && mapLon.Text.Trim().Length == 0) { mapLat.Text = found.Lat.ToString(inv); mapLon.Text = found.Lon.ToString(inv); }
-                    }
-                    else if (typed.Length == 0) { settings.TrackerPlace = ""; settings.WeatherLat = settings.WeatherLon = null; settings.TrackerTz = ""; }
-                    double la, lo;
-                    if (mapLat.Text.Trim().Length == 0 && mapLon.Text.Trim().Length == 0) { settings.MapLat = settings.MapLon = null; }
-                    else if (double.TryParse(mapLat.Text.Trim(), System.Globalization.NumberStyles.Float, inv, out la) && double.TryParse(mapLon.Text.Trim(), System.Globalization.NumberStyles.Float, inv, out lo) && Math.Abs(la) <= 90 && Math.Abs(lo) <= 180) { settings.MapLat = la; settings.MapLon = lo; }
-                    else { whereNote.Text = "The map centre needs two numbers, like 27.9545 and -82.7307."; return; }
-                    settings.PiAddress = pi.Text.Trim();
-                    settings.Clean(); settings.Save();
-                    pi.Text = settings.PiAddress;
-                    whereNote.Text = "Saved" + (settings.WeatherLat != null ? ": weather for " + settings.TrackerPlace : "") + ". Press Update this tablet to use it.";
-                }
-                catch (Exception e) { whereNote.Text = "Could not save: " + e.Message; }
-                finally { saveWhere.Enabled = true; }
-            }, true);
-            var mapHint = Ui.Label("Map centre: the spot the map is centred on and 'overhead' is measured from. In Google Maps, right-click the spot and click the two numbers to copy them. Leave empty to use the weather place.", true);
+                weatherIs.Text = settings.WeatherLat == null ? "Built-in place" : settings.TrackerPlace;
+                mapIs.Text = settings.MapLat == null ? (settings.WeatherLat == null ? "Built-in spot" : "Same as the weather town") : (string.IsNullOrEmpty(settings.MapLabel) ? settings.MapLat.Value.ToString(inv) + ", " + settings.MapLon.Value.ToString(inv) : settings.MapLabel);
+            };
+            Action savedWhere = () => { settings.Clean(); try { settings.Save(); whereNote.Text = "Saved. Press Update this tablet to use it."; } catch (Exception e) { whereNote.Text = "Could not save: " + e.Message; } showWhere(); };
+            showWhere();
+            var findTown = Ui.Button("Search city or town", "search", () =>
+            {
+                var found = Dialogs.PickPlace(this, "Weather: find your city or town", "Type a city or town, like Clearwater", Places.Cities);
+                if (found == null) return;
+                settings.TrackerPlace = found.Name; settings.WeatherLat = found.Lat; settings.WeatherLon = found.Lon; settings.TrackerTz = found.Tz;
+                savedWhere();
+            });
+            var findAddress = Ui.Button("Search address", "search", () =>
+            {
+                var found = Dialogs.PickPlace(this, "Map: find the address to centre on", "Type an address, like 100 Main St, Clearwater FL", Places.Addresses);
+                if (found == null) return;
+                settings.MapLabel = found.Name; settings.MapLat = found.Lat; settings.MapLon = found.Lon;
+                savedWhere();
+            });
+            var sameAsTown = Ui.Button("Use the weather town", () => { settings.MapLabel = ""; settings.MapLat = settings.MapLon = null; savedWhere(); });
+            var pi = Ui.Box(180); pi.Text = settings.PiAddress ?? "";
+            var savePi = Ui.Button("Save", () => { settings.PiAddress = pi.Text.Trim(); savedWhere(); pi.Text = settings.PiAddress; });
+            var mapHint = Ui.Label("The map is centred on this address, and 'overhead' is measured from it. The address you search is sent to OpenStreetMap to look it up, then kept on this PC and the tablet.", true);
             mapHint.MaximumSize = new Size(660, 0);
             var whereCard = Ui.Stack(Ui.Label("LOCATION", true, 8f, true),
-                Ui.Row(Ui.Label("Weather for (town)"), place),
-                Ui.Row(Ui.Label("Map centre: latitude"), mapLat, Ui.Label("longitude"), mapLon),
+                Ui.Label("Weather for", true), Ui.Row(weatherIs, findTown),
+                Ui.Label("Map centred on", true), Ui.Row(mapIs, findAddress, sameAsTown),
                 mapHint,
-                Ui.Row(Ui.Label("Raspberry Pi receiver address"), pi, Ui.Label("like 192.168.1.20:8080", true)),
-                saveWhere, whereNote);
+                Ui.Row(Ui.Label("Raspberry Pi receiver address"), pi, savePi, Ui.Label("like 192.168.1.20:8080", true)),
+                whereNote);
             var both = Column();
             both.Controls.Add(whereCard);
             both.Controls.Add(Ui.Stack(Ui.Label("TRACKER PAGE", true, 8f, true), Ui.Row(Ui.Label("Plane data from"), feeds), note,
