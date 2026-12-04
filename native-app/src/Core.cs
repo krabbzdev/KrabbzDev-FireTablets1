@@ -66,7 +66,7 @@ namespace FireTabletManager
         public double? MapLat { get; set; }
         public double? MapLon { get; set; }
         public string TrackerHide { get; set; }     // parts of the tracker screen switched off, such as "route,forecast"
-        public static readonly string[] TrackerParts = { "weather", "forecast", "cards", "airline", "type", "route", "altspeed", "rings", "overhead", "ovAirline", "ovRoute", "ovProgress", "ovType", "ovReg", "ovStats", "ovPhoto" };
+        public static readonly string[] TrackerParts = { "weather", "forecast", "cards", "airline", "type", "route", "altspeed", "rings", "overhead", "ovAirline", "ovRoute", "ovProgress", "ovType", "ovReg", "ovStats", "ovPhoto", "airports" };
         public bool Hides(string part) { return Array.IndexOf((TrackerHide ?? "").Split(','), part) >= 0; }
         public string MapLabel { get; set; }        // the address the map is centred on, as found
         public string PiAddress { get; set; }       // the ADS-B receiver, such as 192.168.1.20:8080
@@ -184,12 +184,17 @@ namespace FireTabletManager
         }
 
         // What the tracker page reads (tracker-settings.js).
-        public string TrackerScript()
+        // Where the tracker's map is centred: the chosen address, else the chosen town, else the City of Tampa.
+        public double CentreLat { get { return MapLat ?? WeatherLat ?? 27.9506; } }
+        public double CentreLon { get { return MapLon ?? WeatherLon ?? -82.4572; } }
+
+        public string TrackerScript(string airports = "")
         {
             Clean();
             return "window.TRACKER_LOCAL = {\"offStart\":" + DarkFrom + ",\"offEnd\":" + DarkUntil + ",\"darkAgain\":" + DarkAgainSeconds + (AdsbSource.Length > 0 ? ",\"adsb\":\"" + AdsbSource + "\"" : "") +
                 (TrackerPlace.Length > 0 ? ",\"place\":\"" + TrackerPlace.Replace("'", "\\u0027") + "\"" : "") + (TrackerTz.Length > 0 ? ",\"tz\":\"" + TrackerTz + "\"" : "") +
                 (PiAddress.Length > 0 ? ",\"pi\":\"" + PiAddress + "\"" : "") +
+                (airports.Length > 0 ? ",\"airports\":" + airports : "") +
                 (TrackerHide.Length > 0 ? ",\"show\":{\"" + TrackerHide.Replace(",", "\":false,\"") + "\":false}" : "") +
                 (WeatherLat != null ? ",\"lat\":" + Num(WeatherLat.Value) + ",\"lon\":" + Num(WeatherLon.Value) : "") +
                 (MapLat != null ? ",\"mapLat\":" + Num(MapLat.Value) + ",\"mapLon\":" + Num(MapLon.Value)
@@ -463,6 +468,28 @@ namespace FireTabletManager
         public static string Describe(string name)
         {
             return name == "tablets.json" ? "tablets" : name == "settings.json" ? "settings" : name == "passwords.json" ? "tablet passwords" : "album link";
+        }
+    }
+
+    // Airports near a point, from the list shipped with the app (code|name|latitude|longitude|size per line).
+    public static class Airports
+    {
+        // Up to 'most' airports within 'miles', as the JSON the tracker page reads. Big airports first, then nearest.
+        public static string Near(IEnumerable<string> lines, double lat, double lon, double miles = 45, int most = 24)
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            var found = new List<Tuple<int, double, string>>();
+            foreach (var line in lines)
+            {
+                var p = line.Split('|');
+                double la, lo;
+                if (p.Length != 5 || !double.TryParse(p[2], System.Globalization.NumberStyles.Float, inv, out la) || !double.TryParse(p[3], System.Globalization.NumberStyles.Float, inv, out lo)) continue;
+                if (Math.Abs(la - lat) > 1.5) continue;
+                double dLat = (la - lat) * 69.0, dLon = (lo - lon) * 69.0 * Math.Cos(lat * Math.PI / 180), d = Math.Sqrt(dLat * dLat + dLon * dLon);
+                if (d > miles || !Regex.IsMatch(p[0], "^[A-Z0-9]{2,5}$") || "LMS".IndexOf(p[4]) < 0 || p[4].Length != 1) continue;
+                found.Add(Tuple.Create("LMS".IndexOf(p[4]), d, "{\"c\":\"" + p[0] + "\",\"lat\":" + la.ToString("0.####", inv) + ",\"lon\":" + lo.ToString("0.####", inv) + ",\"s\":\"" + p[4] + "\"}"));
+            }
+            return "[" + string.Join(",", found.OrderBy(x => x.Item1).ThenBy(x => x.Item2).Take(most).Select(x => x.Item3).ToArray()) + "]";
         }
     }
 

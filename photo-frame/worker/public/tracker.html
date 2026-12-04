@@ -769,6 +769,20 @@
     ctx.font = 'bold ' + (12 * f) + 'px Roboto, Arial, sans-serif'; ctx.textAlign = 'left';
     ctx.fillStyle = 'rgba(6,24,44,0.85)'; ctx.fillRect(mx + 9 * f, my - 8 * f, 38 * f, 16 * f);
     ctx.fillStyle = '#6CC4F5'; ctx.fillText('Home', mx + 12 * f, my + 4 * f);
+    // airports near the map centre (the app looks them up): a ring with the airport's code; big airports are drawn larger
+    var ports = TL.airports || [], pn, px, py, pr2, pw;
+    for (pn = 0; shows('airports') && pn < ports.length; pn++) {
+      px = mx + (lonToX(ports[pn].lon, ws) - cx); py = my + (latToY(ports[pn].lat, ws) - cy);
+      if (px < 8 || py < 8 || px > cssW - 8 || py > cssH - 8) { continue; }
+      pr2 = (ports[pn].s === 'L' ? 6 : ports[pn].s === 'M' ? 5 : 4) * f;
+      ctx.beginPath(); ctx.arc(px, py, pr2, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(6,24,44,0.85)'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#e39bff'; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(px - pr2 * 0.55, py + pr2 * 0.55); ctx.lineTo(px + pr2 * 0.55, py - pr2 * 0.55); ctx.stroke();   // a runway
+      ctx.font = 'bold ' + (10 * f) + 'px Roboto, Arial, sans-serif'; ctx.textAlign = 'left';
+      pw = ctx.measureText(ports[pn].c).width;
+      ctx.fillStyle = 'rgba(6,24,44,0.8)'; ctx.fillRect(px + pr2 + 2 * f, py - 7 * f, pw + 6 * f, 14 * f);
+      ctx.fillStyle = '#e39bff'; ctx.fillText(ports[pn].c, px + pr2 + 5 * f, py + 4 * f);
+    }
     // planes (far ones first so near ones draw on top)
     vis.sort(function (p, q) { return (q._d || 999) - (p._d || 999); });
     for (i = 0; i < vis.length; i++) {

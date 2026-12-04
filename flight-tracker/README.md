@@ -10,10 +10,10 @@ Everything is chosen on the tablet's page in the app:
 
 - **Location:** your city or town for the weather, and your address for the map centre. Until you choose, it shows the City of Tampa, Florida.
 - **Plane data from:** your own Raspberry Pi ADS-B receiver (tar1090), or an online service: adsb.fi, FlyItaly ADSB (free key in `tracker-adsb.js`, see `tracker-adsb.example.js`) or OpenSky.
-- **What to show:** the weather panel, forecast, overhead card, distance rings and what is on each plane card.
+- **What to show:** the weather panel, forecast, overhead card, distance rings, airport markers and what is on each plane card and the big overhead card.
 - **Screen hours:** Settings > Screens in the app.
 
 `photo-frame/worker/public/tracker.html` is the copy the installer ships; keep the two files the same.
 
 ## Credits
-Weather: Open-Meteo and the US National Weather Service. Map tiles: Esri. Routes: adsbdb. Plane data: your receiver or the service you choose.
+Weather: Open-Meteo and the US National Weather Service. Airports: OurAirports (public domain). Map tiles: Esri. Routes: adsbdb. Plane data: your receiver or the service you choose.

@@ -33,6 +33,7 @@
         <File Id="SyncJs" Name="sync.js" Source="$(var.RepoDir)\photo-frame\sync.js" />
         <File Id="FrameHtml" Name="frame.html" Source="$(var.RepoDir)\photo-frame\worker\public\frame.html" />
         <File Id="TrackerHtml" Name="tracker.html" Source="$(var.RepoDir)\photo-frame\worker\public\tracker.html" />
+        <File Id="Airports" Name="airports.txt" Source="$(var.RepoDir)\native-app\data\airports.txt" />
         <File Id="SendTracker" Name="send-tracker.js" Source="$(var.RepoDir)\photo-frame\send-tracker.js" />
         <RegistryValue Root="HKCU" Key="Software\KrabbzDev\FireTabletManager" Name="SyncFiles" Type="integer" Value="1" KeyPath="yes" />
         <RemoveFolder Id="RemoveSyncFolder" On="uninstall" />

@@ -43,7 +43,10 @@ namespace FireTabletManager
             File.WriteAllText(Path.Combine(Folder, "frame-settings.json"), AppSettings.Load().FrameJson(), new UTF8Encoding(false));
             File.Copy(Path.Combine(Bundled, "tracker.html"), Path.Combine(Folder, "tracker.html"), true);
             File.Copy(Path.Combine(Bundled, "send-tracker.js"), Path.Combine(Folder, "send-tracker.js"), true);
-            File.WriteAllText(Path.Combine(Folder, "tracker-settings.js"), AppSettings.Load().TrackerScript(), new UTF8Encoding(false));
+            var chosen = AppSettings.Load();
+            string airports = "";
+            try { airports = Airports.Near(File.ReadLines(Path.Combine(Bundled, "airports.txt")), chosen.CentreLat, chosen.CentreLon); } catch (Exception) { /* no list: no airport markers */ }
+            File.WriteAllText(Path.Combine(Folder, "tracker-settings.js"), chosen.TrackerScript(airports), new UTF8Encoding(false));
         }
 
         public static void SaveAlbum(string link)

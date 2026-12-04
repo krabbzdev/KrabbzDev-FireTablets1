@@ -46,7 +46,7 @@ jobs:
           $p = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Install failed: $($p.ExitCode)" }
           $dir = "$env:LOCALAPPDATA\Programs\FireTabletManager"
-          foreach ($f in 'FireTabletManager.exe', 'sync\sync.js', 'sync\frame.html', 'sync\tracker.html', 'sync\send-tracker.js') { if (-not (Test-Path "$dir\$f")) { throw "Missing $f" } }
+          foreach ($f in 'FireTabletManager.exe', 'sync\sync.js', 'sync\frame.html', 'sync\tracker.html', 'sync\send-tracker.js', 'sync\airports.txt') { if (-not (Test-Path "$dir\$f")) { throw "Missing $f" } }
           if (-not (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').FireTabletManager) { throw 'Start with Windows not set' }
 
           .\native-app\build\TaskTest.exe missing
