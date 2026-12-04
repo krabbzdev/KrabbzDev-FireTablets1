@@ -44,7 +44,7 @@ static class CoreTests
         Check(Album.IsValid("https://www.icloud.com/sharedalbum/#B0FAKEFAKEFAKE") && !Album.IsValid("https://example.com/#B0FAKEFAKEFAKE") && !Album.IsValid("hello"), "album link check");
         Check(Album.IsValid("https://www.icloud.com/sharedalbum/#D2FAKEfake-FAKE_fake0123456789"), "long album link");
         var feed = new AppSettings { AdsbSource = "adsbfi" };
-        Check(feed.TrackerScript().Contains("\"adsb\":\"adsbfi\"") && !new AppSettings { AdsbSource = "x\";alert(1)" }.TrackerScript().Contains("adsb"), "tracker plane source");
+        Check(feed.TrackerScript().Contains("\"adsb\":\"adsbfi\"") && !new AppSettings { AdsbSource = "x\";alert(1)", PiAddress = "192.168.1.20:8080" }.TrackerScript().Contains("adsb") && new AppSettings().TrackerScript().Contains("\"adsb\":\"adsbfi\""), "tracker plane source");
         Check(new AppSettings { TrackerHide = "route,bad\"x,forecast" }.TrackerScript().Contains("\"show\":{\"forecast\":false,\"route\":false}") && !new AppSettings().TrackerScript().Contains("show"), "tracker parts");
         var streets = Places.ReadAddresses("[{\"display_name\":\"100, Main Street, Tampa, Florida\",\"lat\":\"27.9506\",\"lon\":\"-82.4572\"}]");
         Check(streets.Count == 1 && streets[0].Lat == 27.9506 && Places.ReadCities("{\"results\":[{\"name\":\"Tampa\",\"latitude\":27.9,\"longitude\":-82.4,\"country_code\":\"US\"}]}")[0].Detail == "Tampa (US)", "address and city search");

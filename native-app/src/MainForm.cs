@@ -465,10 +465,10 @@ namespace FireTabletManager
                 send.Enabled = true;
             });
             var feeds = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 330, FlatStyle = FlatStyle.Flat, BackColor = Ui.Soft, ForeColor = Ui.Ink, Margin = new Padding(0, 0, 8, 8) };
-            feeds.Items.AddRange(new object[] { "My Raspberry Pi ADS-B receiver (fastest)", "FlyItaly ADSB (free key, every 10 seconds)", "adsb.fi (no key, every 10 seconds)", "OpenSky (no key, every 4 minutes)" });
+            feeds.Items.AddRange(new object[] { "My own ADS-B receiver, such as a Raspberry Pi (fastest)", "FlyItaly ADSB (free key, every 10 seconds)", "adsb.fi: no receiver or key needed (every 10 seconds)", "OpenSky (no key, every 4 minutes)" });
             feeds.SelectedIndex = Math.Max(0, Array.IndexOf(AppSettings.AdsbSources, settings.AdsbSource ?? ""));
             feeds.SelectedIndexChanged += (s, e) => { settings.AdsbSource = AppSettings.AdsbSources[feeds.SelectedIndex]; try { settings.Save(); } catch (Exception) { } result.Text = "Saved. Press Update this tablet to use it."; };
-            var note = Ui.Label("Update this tablet puts the newest tracker page on the tablet, with your screen hours and plane data choice, and reloads it. Needs Node.js on this PC. The online choices are new and not yet proven on a tablet; FlyItaly also needs its key in tracker-adsb.js on the tablet.", true);
+            var note = Ui.Label("Update this tablet puts the newest tracker page on the tablet, with your screen hours and plane data choice, and reloads it. Needs Node.js on this PC. No receiver of your own? Choose adsb.fi: it needs nothing else. If My own receiver is chosen but no receiver address is saved, adsb.fi is used until one is. The online choices are new and not yet proven on a tablet; FlyItaly also needs its key in tracker-adsb.js on the tablet.", true);
             note.MaximumSize = new Size(660, 0);
             // Where: the weather town, the map address and the receiver.
             var inv = System.Globalization.CultureInfo.InvariantCulture;
@@ -509,7 +509,7 @@ namespace FireTabletManager
                 try
                 {
                     var receivers = await Task.Run(() => Scanner.FindReceivers(network));
-                    if (receivers.Count == 0) whereNote.Text = "No receiver found. Check the Raspberry Pi is on, or type its address.";
+                    if (receivers.Count == 0) whereNote.Text = "No receiver found. If you have one, check it is on, or type its address. If you do not, choose adsb.fi under Plane data from: it needs no receiver.";
                     else
                     {
                         pi.Text = receivers[0];
@@ -527,7 +527,7 @@ namespace FireTabletManager
                 Ui.Label("Weather for", true), Ui.Row(weatherIs, findTown),
                 Ui.Label("Map centred on", true), Ui.Row(mapIs, findAddress, sameAsTown),
                 mapHint,
-                Ui.Row(Ui.Label("Raspberry Pi receiver address"), pi, savePi, findPi, Ui.Label("like 192.168.1.20:8080", true)),
+                Ui.Row(Ui.Label("Your ADS-B receiver's address (if you have one)"), pi, savePi, findPi, Ui.Label("like 192.168.1.20:8080", true)),
                 whereNote);
             // What the tracker screen shows.
             var showNote = Ui.Label("", true);

@@ -184,6 +184,9 @@ namespace FireTabletManager
         }
 
         // What the tracker page reads (tracker-settings.js).
+        // The plane data actually used: with no receiver address to ask, adsb.fi stands in (it needs no key and no hardware).
+        public string Feed { get { return (AdsbSource ?? "").Length == 0 && (PiAddress ?? "").Length == 0 ? "adsbfi" : AdsbSource ?? ""; } }
+
         // Where the tracker's map is centred: the chosen address, else the chosen town, else the City of Tampa.
         public double CentreLat { get { return MapLat ?? WeatherLat ?? 27.9506; } }
         public double CentreLon { get { return MapLon ?? WeatherLon ?? -82.4572; } }
@@ -191,7 +194,7 @@ namespace FireTabletManager
         public string TrackerScript(string airports = "")
         {
             Clean();
-            return "window.TRACKER_LOCAL = {\"offStart\":" + DarkFrom + ",\"offEnd\":" + DarkUntil + ",\"darkAgain\":" + DarkAgainSeconds + (AdsbSource.Length > 0 ? ",\"adsb\":\"" + AdsbSource + "\"" : "") +
+            return "window.TRACKER_LOCAL = {\"offStart\":" + DarkFrom + ",\"offEnd\":" + DarkUntil + ",\"darkAgain\":" + DarkAgainSeconds + (Feed.Length > 0 ? ",\"adsb\":\"" + Feed + "\"" : "") +
                 (TrackerPlace.Length > 0 ? ",\"place\":\"" + TrackerPlace.Replace("'", "\\u0027") + "\"" : "") + (TrackerTz.Length > 0 ? ",\"tz\":\"" + TrackerTz + "\"" : "") +
                 (PiAddress.Length > 0 ? ",\"pi\":\"" + PiAddress + "\"" : "") +
                 (airports.Length > 0 ? ",\"airports\":" + airports : "") +
