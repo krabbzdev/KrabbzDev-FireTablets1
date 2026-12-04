@@ -1,0 +1,838 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clearwater Weather Station</title>
+<style>
+  /* Written for old Android WebViews (Fire OS 5): no grid, no CSS variables, no fetch. */
+  * { -webkit-box-sizing: border-box; box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #06182c; color: #eef4fb;
+    font-family: Roboto, "Helvetica Neue", Arial, sans-serif; }
+  #dimmer { position: fixed; left: 0; top: 0; right: 0; bottom: 0; background: #000; opacity: 0; pointer-events: none; z-index: 9999; }
+  #wrap { position: absolute; top: 0; left: 0; right: 0; height: 0; }
+  #place { font-size: 2.4vh; color: #6CC4F5; text-transform: uppercase; letter-spacing: 0.12em; margin-bottom: 0.8vh; }
+  #alert { display: none; position: absolute; z-index: 5; top: 1vh; left: 1.4vw; right: 1.4vw; height: 5vh; background: #b3261e; color: #fff; font-size: 2.8vh; font-weight: bold;
+    line-height: 5vh; padding: 0 1.2vw; border-radius: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #cols { position: absolute; left: 1.4vw; right: 1.4vw; top: 1.4vh; bottom: 25vh; display: -webkit-flex; display: flex; }
+  .card { background: #0b2a4a; border-radius: 16px; padding: 1.6vh 1.4vw; }
+  #left { -webkit-flex: 0 0 26%; flex: 0 0 26%; margin-right: 1.2vw; position: relative; }
+  #right { -webkit-flex: 1 1 auto; flex: 1 1 auto; position: relative; overflow: hidden;
+    display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; }
+  #radarbox { -webkit-flex: 1 1 0; flex: 1 1 0; position: relative; min-height: 0; }
+  #planes { -webkit-flex: 0 0 37%; flex: 0 0 37%; margin-top: 1.2vh; overflow: hidden; padding: 1.2vh 1.2vw; }
+  #phead { font-size: 2.4vh; color: #6CC4F5; text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 0.6vh; }
+  #psub { float: right; color: #9fb9d4; text-transform: none; letter-spacing: 0; }
+  .prow { font-size: 2.9vh; line-height: 4.5vh; height: 4.5vh; white-space: nowrap; overflow: hidden; border-top: 1px solid #12395f; }
+  .prow span { display: inline-block; overflow: hidden; vertical-align: top; text-overflow: ellipsis; }
+  .prow .pc { width: 15%; font-weight: bold; }
+  .prow .pt { width: 11%; color: #9fb9d4; }
+  .prow .po { width: 22%; color: #9fb9d4; font-size: 2.4vh; }
+  .prow .pa { width: 14%; text-align: right; }
+  .prow .ps { width: 11%; text-align: right; color: #cfe0f2; }
+  .prow .pd { width: 27%; text-align: right; color: #6CC4F5; }
+  .prow.near { background: #5a4a00; color: #ffe27a; }
+  .prow.near .pd, .prow.near .pt, .prow.near .po { color: #ffe27a; }
+  #planes { display: none; }
+  #right.ovr #planes { display: block; }
+  #right #radarbox { margin-top: 0; }
+  #right.ovr #radarbox { display: none; }
+  #right.ovr #planes { -webkit-flex: 1 1 auto; flex: 1 1 auto; margin-top: 0; box-shadow: 0 0 0 3px #ffd23c, 0 0 28px rgba(255,210,60,0.55); }
+  #ptitle { color: #6CC4F5; }
+  #right.ovr #ptitle { color: #ffd23c; font-weight: bold; }
+  /* split-flap tiles */
+  .t { display: inline-block; background: #171717; color: inherit; font-family: "Roboto Mono", Consolas, "Courier New", monospace;
+    font-weight: bold; text-align: center; border-radius: 0.5vh; margin-right: 0.3vh; position: relative; line-height: 1.18; width: 0.66em; }
+  .t:after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: rgba(0,0,0,0.7); }
+  .sp { display: inline-block; width: 0.38em; }
+  .fcs { font-size: 6vh; color: #ffb000; white-space: nowrap; }
+  .fop { font-size: 2.8vh; color: #dfe9f5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1.2vh; letter-spacing: 0.14em; }
+  .fty { font-size: 3.2vh; color: #7dff8a; white-space: nowrap; margin-top: 0.8vh; }
+  .fst { font-size: 3.1vh; color: #ffffff; white-space: nowrap; }
+  .lbl { font-size: 2vh; color: #ffb000; font-weight: bold; letter-spacing: 0.1em; margin-bottom: 0.3vh; }
+  .sg { display: inline-block; margin-right: 1.3vw; margin-top: 1vh; vertical-align: top; }
+  #ovwrap { position: relative; }
+  #ovmain { margin-right: 0; }
+  #ovmain.hasph { margin-right: 37%; }
+  #ovside { position: absolute; right: 0; top: 0; width: 35%; display: none; }
+  #ovside.on { display: block; }
+  .tyr { margin-top: 2vh; padding-top: 1.4vh; border-top: 1px solid rgba(143,208,255,0.2); white-space: nowrap; }
+  .tyc { display: inline-block; margin-right: 2.2vw; vertical-align: top; }
+  .tyc i { display: block; font-style: normal; font-size: 1.7vh; letter-spacing: 0.2em; color: #8fd0ff; }
+  .tyc b { font-size: 3.4vh; color: #7dff8a; font-weight: bold; letter-spacing: 0.04em; }
+  .rgl { margin-top: 1.4vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 2.3vh; color: #8fb59a; }
+  .rgl b { font-size: 4vh; color: #b8ffcf; letter-spacing: 0.06em; margin-right: 1vw; }
+  #ovmain { min-height: 43vh; }
+  #ovstats { display: -webkit-flex; display: flex; -webkit-justify-content: space-between; justify-content: space-between; margin-top: 1.2vh; padding: 1.4vh 1.5vw 1.6vh; background: rgba(255,176,0,0.07); border-top: 2px solid rgba(255,176,0,0.55); border-radius: 1.2vh; }
+  #ovstats .sg { margin: 0; padding: 0 1.4vw; border-left: 1px solid rgba(143,208,255,0.25); -webkit-flex: 1 1 auto; flex: 1 1 auto; }
+  #ovstats .sg:first-child { border-left: 0; padding-left: 0.4vw; }
+  #ovstats .lbl { font-size: 1.8vh; color: #8fd0ff; letter-spacing: 0.22em; font-weight: normal; margin-bottom: 0.2vh; }
+  .sv { white-space: nowrap; }
+  .sn { font-size: 7.2vh; line-height: 1; color: #ffffff; font-weight: 200; letter-spacing: -0.01em; text-shadow: 0 0 1.6vh rgba(120,190,255,0.45); }
+  .su { font-size: 2.6vh; color: #ffb000; margin-left: 0.5vw; font-weight: bold; letter-spacing: 0.08em; }
+  #ovmore { position: absolute; right: 0; bottom: -4.6vh; }
+  #ovphoto { width: 100%; height: 40vh; box-shadow: 0 0.6vh 2vh rgba(0,0,0,0.5); border-radius: 1.2vh; overflow: hidden; background: #fff; text-align: center; }
+  #ovphoto img { width: 100%; height: 100%; display: block; object-fit: cover; }
+  #ovphoto .regtile { display: none; }
+  #ovcred { font-size: 1.7vh; color: #c9a227; margin-top: 0.5vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ovhead { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
+  .alt { -webkit-flex: 0 0 auto; flex: 0 0 auto; width: 9.4vh; height: 9.4vh; margin-right: 1.4vw; background: #fff; border-radius: 1.2vh; color: #0b3a78;
+    font-weight: bold; font-size: 3.6vh; line-height: 9.4vh; text-align: center; letter-spacing: -0.02em; }
+  .fro { font-size: 8vh; line-height: 1; font-weight: 200; color: #ffffff; white-space: nowrap; margin-top: 1.8vh; letter-spacing: 0.04em; text-shadow: 0 0 1.6vh rgba(120,190,255,0.4); }
+  .fro .arr { color: #ffb000; font-size: 0.55em; margin: 0 1.2vw; font-weight: normal; vertical-align: middle; text-shadow: none; }
+  .rcity { font-size: 2.1vh; margin-top: 0.8vh; color: #8fd0ff; letter-spacing: 0.12em; text-transform: uppercase; margin-top: 0.5vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rprog { margin-top: 0.8vh; }
+  .rbarrow { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
+  .rl { display: none; font-size: 2vh; font-weight: bold; color: #cfe0f2; letter-spacing: 0.08em; }
+  .rbar { -webkit-flex: 1 1 auto; flex: 1 1 auto; position: relative; height: 0.7vh; margin: 0 1vw; background: #1b3f66; border-radius: 1vh; }
+  .rfill { position: absolute; left: 0; top: 0; bottom: 0; background: #ffb000; border-radius: 1vh; }
+  .rplane { position: absolute; top: -1.3vh; margin-left: -1.6vh; font-size: 3.4vh; color: #ffd23c; line-height: 1; }
+  .rtxt { font-size: 2.1vh; color: #8fd0ff; letter-spacing: 0.1em; text-align: center; margin-top: 0.4vh; }
+  #ovmore { font-size: 2.2vh; color: #ffd23c; margin-top: 1vh; }
+  #pmsg { font-size: 2.6vh; color: #9fb9d4; padding-top: 1.4vh; }
+  #time { font-size: 10.5vh; font-weight: 300; line-height: 1; letter-spacing: -0.02em; }
+  #ampm { font-size: 4.4vh; color: #6CC4F5; margin-left: 0.5vw; }
+  #date { font-size: 3vh; color: #9fb9d4; margin-top: 0.6vh; }
+  #temp { font-size: 15vh; font-weight: 200; line-height: 1; margin-top: 1.2vh; }
+  #temp small { font-size: 5.5vh; color: #9fb9d4; }
+  #cond { font-size: 3.8vh; margin-top: 0.4vh; }
+  #feels { font-size: 2.6vh; color: #9fb9d4; margin-top: 0.3vh; }
+  .stats { margin-top: 1.2vh; font-size: 2.4vh; color: #cfe0f2; }
+  .stats div { margin-top: 0.5vh; }
+  .stats b { color: #6CC4F5; font-weight: normal; display: inline-block; width: 6.6vw; }
+  #radarcard { padding: 0; position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: #000; overflow: hidden; }
+  #map { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: block; background: #0b1117; }
+  #radarlabel { position: absolute; left: 1vw; top: 1vh; font-size: 2.2vh; background: rgba(6,24,44,0.75);
+    padding: 0.5vh 0.8vw; border-radius: 8px; color: #cfe0f2; }
+  #hourly { position: absolute; left: 1.4vw; right: 1.4vw; bottom: 1.6vh; height: 22.5vh; display: -webkit-flex; display: flex; }
+  #hourly .col, #days .col { -webkit-flex: 1 1 0; flex: 1 1 0; text-align: center; }
+  .hcard { background: #0b2a4a; border-radius: 14px; margin-right: 0.6vw; padding: 1.2vh 0.2vw; }
+  .hcard:last-child { margin-right: 0; }
+  .hd { font-size: 2.4vh; color: #9fb9d4; }
+  .hi { font-size: 5vh; margin: 0.4vh 0; }
+  .ht { font-size: 3.4vh; }
+  .hp { font-size: 2.2vh; color: #6CC4F5; margin-top: 0.3vh; }
+  .hl { font-size: 2.6vh; color: #9fb9d4; }
+  .dcard { padding-top: 0.8vh; }
+  .dcard .hi { font-size: 3.8vh; margin: 0.2vh 0; }
+  .dcard .hd { font-size: 2.2vh; }
+  .dcard .hl, .dcard .hp { font-size: 2vh; margin-top: 0.2vh; }
+  .dhi { font-size: 4.4vh; line-height: 1.1; font-weight: 300; }
+  .dbar { position: relative; height: 0.8vh; margin: 0.7vh 12%; background: #1b3f66; border-radius: 1vh; }
+  .dfill { position: absolute; top: 0; height: 100%; background: #ffb000; border-radius: 1vh; }
+  #status { position: absolute; left: 1.4vw; bottom: 1vh; font-size: 1.6vh; color: #5d7f9f; }
+</style>
+</head>
+<body>
+<div id="dimmer"></div>
+<div id="wrap">
+  <div id="alert"></div>
+</div>
+
+<div id="cols">
+  <div id="left" class="card">
+    <div id="place">Clearwater, FL</div>
+    <div><span id="time">--:--</span><span id="ampm"></span></div>
+    <div id="date">&nbsp;</div>
+    <div id="temp">--<small>&deg;F</small></div>
+    <div id="cond">Loading&hellip;</div>
+    <div id="feels">&nbsp;</div>
+    <div class="stats">
+      <div><b>Wind</b><span id="wind">--</span></div>
+      <div><b>Humidity</b><span id="hum">--</span></div>
+      <div><b>Pressure</b><span id="pres">--</span></div>
+      <div><b>UV index</b><span id="uv">--</span></div>
+      <div><b>Sunrise</b><span id="sunrise">--</span></div>
+      <div><b>Sunset</b><span id="sunset">--</span></div>
+    </div>
+    <div id="status"></div>
+  </div>
+  <div id="right">
+    <div id="radarbox">
+      <div id="radarcard" class="card">
+        <canvas id="map"></canvas>
+        <div id="radarlabel">Live traffic</div>
+      </div>
+    </div>
+    <div id="planes" class="card">
+      <div id="phead"><span id="ptitle">Planes nearby</span><span id="psub"></span></div>
+      <div id="plist"><div id="pmsg">Connecting to ADS-B reader&hellip;</div></div>
+    </div>
+  </div>
+</div>
+
+<div id="hourly"></div>
+
+<script src="tracker-config.js"></script>  <!-- optional: sets window.TRACKER_CFG, the Worker's settings address; missing = settings stay as written below -->
+<script>
+(function () {
+  var LAT = 27.9659, LON = -82.8001, TZ = 'America/New_York';
+  // Your ADS-B reader (tar1090 / readsb). Distances are worked out from HOME below, not from the antenna.
+  var ADSB_URL = 'http://10.3.40.67:8080/data/aircraft.json';
+  var DIM_START = 21, DIM_END = 8;   // night mode window, 24-hour clock: 9 PM to 8 AM
+  var NIGHT_PCT = 10, DAY_PCT = 100; // screen brightness % at night / during the day
+  var USE_MILES = true;           // true = statute miles, false = nautical miles
+  var OVERHEAD_RADIUS = 2;        // OVERHEAD: any plane within this distance of HOME gets the gold banner, pulsing ring and glowing border
+  var RANGE_UNITS = 25;           // the header counts planes within this distance
+  var K = USE_MILES ? 0.868976 : 1;   // nautical miles per display unit
+  var UNIT = USE_MILES ? 'mi' : 'nm';
+  var NEAR_NM = OVERHEAD_RADIUS * K;  // internal threshold, in nautical miles
+  var RANGE_NM = RANGE_UNITS * K;
+  var MAX_ROWS = 4;
+  // Map centre and the point 'overhead' is measured from: Congo River Golf, 20060 US Hwy 19 N, Clearwater. Edit to move it.
+  var HOME_LAT = 27.9545, HOME_LON = -82.7307;
+  var MAP_SPAN_NM = 13;   // how many nautical miles the map covers top to bottom
+  var TILE_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}';
+  var DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+  function $(id) { return document.getElementById(id); }
+  function pad(n) { return n < 10 ? '0' + n : '' + n; }
+  function setText(id, t) { $(id).innerHTML = t; }
+
+  // WMO weather codes -> [label, icon]
+  var WX = {
+    0: ['Clear', '☀️'], 1: ['Mostly clear', '🌤️'], 2: ['Partly cloudy', '⛅'], 3: ['Overcast', '☁️'],
+    45: ['Fog', '🌫️'], 48: ['Fog', '🌫️'],
+    51: ['Light drizzle', '🌦️'], 53: ['Drizzle', '🌦️'], 55: ['Heavy drizzle', '🌧️'],
+    56: ['Freezing drizzle', '🌧️'], 57: ['Freezing drizzle', '🌧️'],
+    61: ['Light rain', '🌦️'], 63: ['Rain', '🌧️'], 65: ['Heavy rain', '🌧️'],
+    66: ['Freezing rain', '🌧️'], 67: ['Freezing rain', '🌧️'],
+    71: ['Light snow', '❄️'], 73: ['Snow', '❄️'], 75: ['Heavy snow', '❄️'], 77: ['Snow grains', '❄️'],
+    80: ['Showers', '🌦️'], 81: ['Showers', '🌧️'], 82: ['Heavy showers', '🌧️'],
+    85: ['Snow showers', '❄️'], 86: ['Snow showers', '❄️'],
+    95: ['Thunderstorm', '⛈️'], 96: ['Thunderstorm, hail', '⛈️'], 99: ['Thunderstorm, hail', '⛈️']
+  };
+  function wx(code) { return WX[code] || ['--', '']; }
+
+  function compass(deg) {
+    var d = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+    return d[Math.round(deg / 22.5) % 16];
+  }
+  function clock12(iso) { // 'YYYY-MM-DDTHH:MM'
+    var h = parseInt(iso.substr(11, 2), 10), m = iso.substr(14, 2);
+    var ap = h >= 12 ? 'PM' : 'AM';
+    h = h % 12; if (h === 0) h = 12;
+    return h + ':' + m + ' ' + ap;
+  }
+  function hour12(iso) {
+    var h = parseInt(iso.substr(11, 2), 10);
+    var ap = h >= 12 ? 'PM' : 'AM';
+    h = h % 12; if (h === 0) h = 12;
+    return h + ' ' + ap;
+  }
+  function dayName(ymd, i) {
+    if (i === 0) return 'Today';
+    var p = ymd.split('-');
+    return DAYS[new Date(parseInt(p[0], 10), parseInt(p[1], 10) - 1, parseInt(p[2], 10)).getDay()];
+  }
+
+  function getJSON(url, cb) {
+    var r = new XMLHttpRequest();
+    r.open('GET', url, true);
+    r.timeout = 25000;
+    r.onreadystatechange = function () {
+      if (r.readyState !== 4) return;
+      if (r.status >= 200 && r.status < 300) {
+        try { cb(null, JSON.parse(r.responseText)); } catch (e) { cb(e); }
+      } else { cb(new Error('HTTP ' + r.status)); }
+    };
+    r.ontimeout = function () { cb(new Error('timeout')); };
+    r.send();
+  }
+
+  // ---- remote settings from the Cloudflare Worker (admin page, tablet name "tracker"); blank there = the defaults written above ----
+  var DEF = { ds: DIM_START, de: DIM_END, n: NIGHT_PCT, d: DAY_PCT, r: OVERHEAD_RADIUS, g: RANGE_UNITS };
+  function loadCfg() {
+    if (!window.TRACKER_CFG) return;
+    xhrJSON(window.TRACKER_CFG, function (s) {
+      if (!s || s.error) return;   // Worker unreachable: keep what we have
+      function v(x, d) { return typeof x === 'number' ? x : d; }
+      DIM_START = v(s.dimStart, DEF.ds); DIM_END = v(s.dimEnd, DEF.de); NIGHT_PCT = v(s.nightPct, DEF.n); DAY_PCT = v(s.dayPct, DEF.d);
+      OVERHEAD_RADIUS = v(s.radius, DEF.r); RANGE_UNITS = v(s.range, DEF.g);
+      OFF_S = typeof s.offStart === 'number' ? s.offStart : null; OFF_E = typeof s.offEnd === 'number' ? s.offEnd : null;
+      USE_MILES = s.miles !== false; K = USE_MILES ? 0.868976 : 1; UNIT = USE_MILES ? 'mi' : 'nm';
+      NEAR_NM = OVERHEAD_RADIUS * K; RANGE_NM = RANGE_UNITS * K;
+      nightOn = null; tick(); scheduleDraw();   // re-apply brightness and redraw with the new numbers
+    });
+  }
+
+  // ---- clock ----
+  var manual = null, lastOff = null;   // 'off' / 'on' from the admin page's buttons; cleared when the schedule next changes
+  var nightOn = null, hwDim = false, OFF_S = 21, OFF_E = 8, screenIsOff = false;   // screen-off hours: Fully PLUS only
+  function tick() {
+    var n = new Date(), h = n.getHours(), ap = h >= 12 ? 'PM' : 'AM';
+    var h12 = h % 12; if (h12 === 0) h12 = 12;
+    setText('time', h12 + ':' + pad(n.getMinutes()));
+    setText('ampm', ap);
+    setText('date', DAYS[n.getDay()] + ', ' + MONTHS[n.getMonth()] + ' ' + n.getDate());
+    // night mode: screen goes to NIGHT_PCT brightness from DIM_START to DIM_END (local tablet time)
+    var night = DIM_START > DIM_END ? (h >= DIM_START || h < DIM_END) : (h >= DIM_START && h < DIM_END);
+    var off = OFF_S != null && OFF_E != null && OFF_S !== OFF_E && (OFF_S > OFF_E ? (h >= OFF_S || h < OFF_E) : (h >= OFF_S && h < OFF_E));
+    if (off !== lastOff) { manual = null; lastOff = off; }
+    if (manual) { off = manual === 'off'; }
+    try {
+      if (typeof fully !== 'undefined' && fully.startScreensaver) {   // Fully's screensaver (black, brightness 0): no Fire lock screen to swipe away in the morning
+        if (off && !screenIsOff) { fully.startScreensaver(); screenIsOff = true; } else if (!off && screenIsOff) { fully.stopScreensaver(); screenIsOff = false; nightOn = null; }
+      }
+    } catch (e) { /* no Fully PLUS: screen stays on */ }
+    if (night !== nightOn && !screenIsOff) {   // setting brightness would wake the screensaver
+      nightOn = night;
+      var pct = night ? NIGHT_PCT : DAY_PCT;
+      try {   // real backlight dimming when Fully's JavaScript interface is on
+        if (typeof fully !== 'undefined' && fully.setScreenBrightness) { fully.setScreenBrightness(Math.round(255 * pct / 100)); hwDim = true; }
+      } catch (e) { hwDim = false; }
+      $('dimmer').style.opacity = (hwDim || !night) ? '0' : String(1 - NIGHT_PCT / 100 * 1.0 > 0.9 ? 0.9 : 1 - NIGHT_PCT / 100);
+    }
+  }
+
+  // ---- weather ----
+  function loadWeather() {
+    var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + LAT + '&longitude=' + LON +
+      '&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m,surface_pressure' +
+      '&hourly=temperature_2m,precipitation_probability,weather_code' +
+      '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max' +
+      '&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=' + encodeURIComponent(TZ) + '&forecast_days=7';
+    getJSON(url, function (err, d) {
+      if (err) { setText('status', 'Weather update failed (' + err.message + ') ' + new Date().toLocaleTimeString()); return; }
+      try { renderWeather(d); setText('status', 'Updated ' + new Date().toLocaleTimeString()); }
+      catch (e) { setText('status', 'Display error: ' + e.message); }
+    });
+  }
+
+  function renderWeather(d) {
+    var c = d.current, w = wx(c.weather_code);
+    setText('temp', Math.round(c.temperature_2m) + '<small>&deg;F</small>');
+    setText('cond', w[1] + ' ' + w[0]);
+    setText('feels', 'Feels like ' + Math.round(c.apparent_temperature) + '&deg;');
+    setText('wind', Math.round(c.wind_speed_10m) + ' mph ' + compass(c.wind_direction_10m));
+    setText('hum', Math.round(c.relative_humidity_2m) + '%');
+    setText('pres', (c.surface_pressure * 0.02953).toFixed(2) + ' inHg');
+    setText('uv', (d.daily.uv_index_max[0] !== null ? Math.round(d.daily.uv_index_max[0]) : '--') + ' (today max)');
+    setText('sunrise', clock12(d.daily.sunrise[0]));
+    setText('sunset', clock12(d.daily.sunset[0]));
+
+    // daily forecast: today + next 4 days, each with a high/low range bar scaled to the 5-day span
+    var N = Math.min(5, d.daily.time.length), i, html = '', lo = 999, hi = -999;
+    for (i = 0; i < N; i++) { lo = Math.min(lo, d.daily.temperature_2m_min[i]); hi = Math.max(hi, d.daily.temperature_2m_max[i]); }
+    var span = Math.max(1, hi - lo);
+    for (i = 0; i < N; i++) {
+      var dw = wx(d.daily.weather_code[i]), tmax = d.daily.temperature_2m_max[i], tmin = d.daily.temperature_2m_min[i];
+      var left = Math.round((tmin - lo) / span * 100), wid = Math.max(6, Math.round((tmax - tmin) / span * 100));
+      var rain = d.daily.precipitation_probability_max[i];
+      html += '<div class="col hcard dcard"><div class="hd">' + dayName(d.daily.time[i], i) + '</div>' +
+        '<div class="hi">' + dw[1] + '</div><div class="dhi">' + Math.round(tmax) + '&deg;</div>' +
+        '<div class="dbar"><div class="dfill" style="left:' + left + '%;width:' + wid + '%"></div></div>' +
+        '<div class="hl">' + Math.round(tmin) + '&deg; low</div>' +
+        '<div class="hp">' + (rain === null ? '--' : rain) + '% rain</div></div>';
+    }
+    $('hourly').innerHTML = html;
+  }
+
+  // ---- planes from your own ADS-B reader ----
+  function esc(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+  function commas(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+  var planesBusy = false;
+  function loadPlanes() {
+    if (planesBusy) return;
+    planesBusy = true;
+    var r = new XMLHttpRequest();
+    r.open('GET', ADSB_URL, true);
+    r.timeout = 6000;
+    r.onreadystatechange = function () {
+      if (r.readyState !== 4) return;
+      planesBusy = false;
+      if (r.status >= 200 && r.status < 300) {
+        try { renderPlanes(JSON.parse(r.responseText)); }
+        catch (e) { planesMsg('ADS-B data error: ' + e.message); }
+      } else { planesMsg('ADS-B reader not reachable (HTTP ' + r.status + ')'); }
+    };
+    r.ontimeout = function () { planesBusy = false; planesMsg('ADS-B reader timed out'); };
+    r.onerror = function () { planesBusy = false; planesMsg('ADS-B reader not reachable'); };
+    r.send();
+  }
+
+  // ---- overhead card: split-flap look, shown instead of the list when a plane is within NEAR_NM ----
+  var photos = {};
+  function flip(text) {
+    var out = '', i, ch;
+    text = String(text);
+    for (i = 0; i < text.length; i++) {
+      ch = text.charAt(i);
+      out += ch === ' ' ? '<span class="sp"></span>' : '<span class="t">' + esc(ch) + '</span>';
+    }
+    return out;
+  }
+  function clip(t, n) { t = String(t); return t.length > n ? t.substr(0, n) : t; }
+  function showPhoto(hex) {
+    var slot = $('ovphoto'), cred = $('ovcred'), ph = photos[hex];
+    if (!slot || slot.getAttribute('data-hex') !== hex || !ph) return;
+    if (slot.getAttribute('data-shown') === '1') return;
+    slot.innerHTML = '<img alt="" src="' + esc(ph.src) + '">';
+    slot.setAttribute('data-shown', '1');
+    var sd = $('ovside'), mn = $('ovmain');
+    if (sd) sd.className = 'on'; if (mn) mn.className = 'hasph';
+    if (cred) cred.innerHTML = ph.site === 'Wikipedia' ? 'Stock photo of the model &middot; Wikipedia' : '&copy; ' + esc(ph.by || 'photographer') + ' &middot; Planespotters.net';
+  }
+  var MAKERS = ['airbus','boeing','cessna','piper','embraer','bombardier','canadair','cirrus','beech','hawker','gulfstream','dassault','pilatus','diamond','mooney','robinson','bell','atr','mcdonnell','learjet','daher','lockheed','sikorsky','textron','raytheon'];
+  function makerOK(link, desc) {   // reject a photo whose Planespotters link names a different maker than the live aircraft
+    var want = String(desc || '').toLowerCase().replace(/[^a-z]/g, ''), l = String(link || '').toLowerCase(), found = false, i;
+    if (!want) return true;
+    for (i = 0; i < MAKERS.length; i++) { if (l.indexOf('-' + MAKERS[i]) > -1) { found = true; if (want.indexOf(MAKERS[i]) > -1) return true; } }
+    return !found;
+  }
+  function xhrJSON(url, cb) {
+    var r = new XMLHttpRequest();
+    r.open('GET', url, true); r.timeout = 8000;
+    r.onreadystatechange = function () {
+      if (r.readyState !== 4) return;
+      if (r.status < 200 || r.status >= 300) { cb(null); return; }
+      try { cb(JSON.parse(r.responseText)); } catch (e) { cb(null); }
+    };
+    r.ontimeout = function () { cb(null); };
+    r.send();
+  }
+  // Wikipedia stock photo of the aircraft model (freely licensed), used when there is no photo of the actual plane
+  function stockPhoto(hex, desc) {
+    if (!desc) return;
+    var q = encodeURIComponent(String(desc).replace(/-/g, ' ') + ' aircraft');
+    xhrJSON('https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=' + q + '&gsrlimit=4&prop=pageimages&piprop=thumbnail&pithumbsize=900&format=json&origin=*', function (d) {
+      if (!d || !d.query || !d.query.pages) return;
+      var toks = String(desc).toLowerCase().match(/[a-z]*\d+[a-z0-9]*/g) || [], k, best = null, pg, t, ok, j;
+      for (k in d.query.pages) {
+        pg = d.query.pages[k]; if (!pg.thumbnail) continue;
+        t = String(pg.title).toLowerCase(); ok = !toks.length;
+        for (j = 0; j < toks.length; j++) { if (t.indexOf(toks[j]) > -1) ok = true; }
+        if (ok && (!best || pg.index < best.index)) best = pg;
+      }
+      if (best && !photos[hex]) { photos[hex] = { src: best.thumbnail.source, site: 'Wikipedia' }; showPhoto(hex); }
+    });
+  }
+  function requestPhoto(hex, reg, desc) {
+    if (photos[hex] !== undefined) return;
+    photos[hex] = false;                       // "asked": don't ask again for this plane
+    // by tail number when known (transponder codes get reassigned), else by hex; same order Porch Radar uses
+    var url = reg ? 'https://api.planespotters.net/pub/photos/reg/' + encodeURIComponent(reg) : 'https://api.planespotters.net/pub/photos/hex/' + encodeURIComponent(hex);
+    xhrJSON(url, function (d) {
+      var i, ph, src;
+      if (d && d.photos) {
+        for (i = 0; i < d.photos.length; i++) {
+          ph = d.photos[i];
+          if (!makerOK(ph.link, desc)) continue;
+          src = (ph.thumbnail_large && ph.thumbnail_large.src) || (ph.thumbnail && ph.thumbnail.src);
+          if (src) { photos[hex] = { src: src, by: ph.photographer }; showPhoto(hex); return; }
+        }
+      }
+      stockPhoto(hex, desc);
+    });
+  }
+  // exact make + model from adsbdb (free), e.g. "Cessna" + "560XL"; asked once per aircraft
+  var acinfo = {};
+  function requestAircraft(hex) {
+    if (acinfo[hex] !== undefined) return;
+    acinfo[hex] = false;
+    xhrJSON('https://api.adsbdb.com/v0/aircraft/' + encodeURIComponent(hex), function (d) {
+      var a = d && d.response && d.response.aircraft;
+      if (a && a.manufacturer && a.type) acinfo[hex] = { make: a.manufacturer, model: a.type, owner: a.registered_owner };
+    });
+  }
+  // route lookup (adsbdb, free): airline-style callsigns only, asked once per callsign
+  var routes = {};
+  function requestRoute(cs) {
+    if (routes[cs] !== undefined || !/^[A-Z]{3}[0-9]/.test(cs)) return;
+    routes[cs] = false;
+    var r = new XMLHttpRequest();
+    r.open('GET', 'https://api.adsbdb.com/v0/callsign/' + encodeURIComponent(cs), true);
+    r.timeout = 8000;
+    r.onreadystatechange = function () {
+      if (r.readyState !== 4 || r.status < 200 || r.status >= 300) return;
+      try {
+        var d = JSON.parse(r.responseText);
+        if (d.response && d.response.flightroute && d.response.flightroute.origin && d.response.flightroute.destination) routes[cs] = d.response.flightroute;
+      } catch (e) { /* no route: the card just leaves that part out */ }
+    };
+    r.send();
+  }
+  // full type for the map labels, e.g. "Boeing 737-800": tar1090's description first, else adsbdb's make + model
+  function fullType(a) {
+    var ai = acinfo[a.hex], s = String(a.desc || (ai ? ai.make + ' ' + ai.model : '')).replace(/\s+/g, ' ').replace(/^ | $/g, '');
+    return s.split(' ').map(function (w) { return /\d/.test(w) ? w : w.charAt(0) + w.substr(1).toLowerCase(); }).join(' ');
+  }
+  function routeTxt(rt) {   // "Miami \u2192 Atlanta" (city names, else airport codes)
+    var o = rt.origin, d = rt.destination;
+    return (o.municipality || o.iata_code || o.icao_code) + ' \u2192 ' + (d.municipality || d.iata_code || d.icao_code);
+  }
+  function rowFont(r, m) { return (r.b ? 'bold ' : '') + (r.s * m) + 'px Roboto, Arial, sans-serif'; }
+  function nm(lat1, lon1, lat2, lon2) {
+    var R = 3440.065, p = Math.PI / 180, dLat = (lat2 - lat1) * p, dLon = (lon2 - lon1) * p;
+    var x = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(lat1 * p) * Math.cos(lat2 * p) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return 2 * R * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
+  }
+  function bearing(lat1, lon1, lat2, lon2) {
+    var p = Math.PI / 180, y = Math.sin((lon2 - lon1) * p) * Math.cos(lat2 * p);
+    var x = Math.cos(lat1 * p) * Math.sin(lat2 * p) - Math.sin(lat1 * p) * Math.cos(lat2 * p) * Math.cos((lon2 - lon1) * p);
+    return (Math.atan2(y, x) / p + 360) % 360;
+  }
+  var AIRLINES = { DAL: 'Delta', AAL: 'American', UAL: 'United', SWA: 'Southwest', NKS: 'Spirit', JBU: 'JetBlue', ASA: 'Alaska', AAY: 'Allegiant', FFT: 'Frontier', SKW: 'SkyWest', RPA: 'Republic', ENY: 'Envoy', PDT: 'Piedmont', FDX: 'FedEx', UPS: 'UPS', ABX: 'ABX Air', GTI: 'Atlas Air', EJA: 'NetJets', LXJ: 'Flexjet', CXK: 'Flight school', ERU: 'Embry-Riddle', ACA: 'Air Canada', WJA: 'WestJet', BAW: 'British Airways', DLH: 'Lufthansa', AFR: 'Air France', SCX: 'Sun Country', VXP: 'Avelo', BKA: 'Breeze', MXY: 'Breeze' };
+  function tagOf(a) {   // who flies it: airline name, or "Private aircraft" for tail-number callsigns
+    var cs = (a.flight || '').replace(/\s+$/, ''), op = String(a.ownOp || '').split(',')[0].replace(/\s+(INC|LLC|CORP|CO|LTD)\.?$/i, '');
+    if (/^[A-Z]{3}[0-9]/.test(cs)) {
+      if (AIRLINES[cs.substr(0, 3)]) return AIRLINES[cs.substr(0, 3)];
+      if (op) return op.charAt(0) + op.substr(1).toLowerCase();
+      return cs.substr(0, 3);
+    }
+    return 'Private aircraft';
+  }
+  function annotate(a) {
+    if (typeof a.lat === 'number' && typeof a.lon === 'number') {
+      a._d = nm(HOME_LAT, HOME_LON, a.lat, a.lon);
+      a._b = bearing(HOME_LAT, HOME_LON, a.lat, a.lon);
+    } else { a._d = undefined; a._b = undefined; }
+  }
+  function dfmt(dnm) { return (dnm / K).toFixed(1) + ' ' + UNIT; }
+  function renderOverhead(over) {
+    var a = over[0], hex = String(a.hex), i;
+    var cs = (a.flight || '').replace(/\s+$/, '') || a.r || hex.toUpperCase();
+    var reg = a.r || cs;
+    requestRoute(cs);
+    var rt = routes[cs] || null;
+    var airlineName = rt && rt.airline && rt.airline.name ? rt.airline.name : '';
+    var op = clip((airlineName || String(a.ownOp || '').split(',')[0] || tagOf(a)).toUpperCase(), 30);
+    var ty = clip(String(a.desc || a.t || '').toUpperCase(), 30);
+    requestAircraft(hex);
+    var brand = '', model = ty, dd = String(a.desc || '').toUpperCase().replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, ''), mk, mi;
+    if (dd) {
+      mk = dd.match(/^(DE HAVILLAND CANADA|DE HAVILLAND|MCDONNELL DOUGLAS|[A-Z0-9]+)\s*(.*)$/);
+      if (mk && mk[2]) { brand = mk[1]; model = mk[2]; }
+    }
+    if (acinfo[hex]) { brand = String(acinfo[hex].make).toUpperCase(); model = String(acinfo[hex].model).toUpperCase(); }
+    function tcase(t) { return t.toLowerCase().replace(/(^|[\s-])([a-z])/g, function (m0, p1, p2) { return p1 + p2.toUpperCase(); }); }
+    var typeRow = '<div class="tyr">' + (brand ? '<span class="tyc"><i>BRAND</i><b>' + esc(tcase(brand)) + '</b></span>' : '') +
+      '<span class="tyc"><i>TYPE</i><b>' + esc(model) + '</b></span>' + (a.t ? '<span class="tyc"><i>CODE</i><b>' + esc(String(a.t).toUpperCase()) + '</b></span>' : '') + '</div>';
+    var alt = a.alt_baro === 'ground' ? 'GROUND' : (typeof a.alt_baro === 'number' ? (a.alt_baro >= 18000 ? 'FL' + Math.round(a.alt_baro / 100) : commas(Math.round(a.alt_baro)) + ' FT') : '--');
+    var spd = typeof a.gs === 'number' ? Math.round(a.gs) + ' KT' : '--';
+    var hdg = typeof a.track === 'number' ? Math.round(a.track) + '°' : '--';
+    var dist = dfmt(a._d).toUpperCase() + (typeof a._b === 'number' ? ' ' + compass(a._b) : '');
+    var yr = parseInt(a.year, 10), age = (yr > 1900) ? (new Date().getFullYear() - yr) + ' YRS' : '';
+    var code = /^[A-Z]{3}[0-9]/.test(cs) ? cs.substr(0, 3) : '';
+    function grp(label, val) {   // clean big numeral + small unit, e.g. "4,100" "FT"
+      var m = String(val).match(/^(.*?)(?:\s+([A-Z]{1,3}(?:\s+[A-Z]{1,3})?))?$/), num = m ? m[1] : val, unit = m && m[2] ? m[2] : '';
+      if (label === 'HDG') { num = String(val).replace('\u00B0', ''); unit = '\u00B0'; }
+      return '<div class="sg"><div class="lbl">' + label + '</div><div class="sv"><span class="sn">' + esc(num) + '</span>' + (unit ? '<span class="su">' + esc(unit) + '</span>' : '') + '</div></div>';
+    }
+    var routeHtml = '';
+    if (rt) {
+      var o = rt.origin, d2 = rt.destination;
+      routeHtml = '<div class="fro">' + esc(o.iata_code || o.icao_code || '') + '<span class="arr">✈</span>' + esc(d2.iata_code || d2.icao_code || '') + '</div>' +
+        '<div class="rcity">' + esc((o.municipality || o.name || '') + '  →  ' + (d2.municipality || d2.name || '')) + '</div>';
+      if (typeof a.lat === 'number' && typeof o.latitude === 'number' && typeof d2.latitude === 'number') {
+        var total = nm(o.latitude, o.longitude, d2.latitude, d2.longitude), left = nm(a.lat, a.lon, d2.latitude, d2.longitude);
+        var pct = total > 0 ? Math.max(2, Math.min(98, Math.round((1 - left / total) * 100))) : 50;
+        var mins = (typeof a.gs === 'number' && a.gs > 50) ? Math.round(left / a.gs * 60) : 0;
+        routeHtml += '<div class="rprog"><div class="rbarrow"><span class="rl">' + esc(o.iata_code || '') + '</span><div class="rbar"><div class="rfill" style="width:' + pct + '%"></div>' +
+          '<span class="rplane" style="left:' + pct + '%">▶</span></div><span class="rl">' + esc(d2.iata_code || '') + '</span></div>' +
+          '<div class="rtxt">' + Math.round(left / K) + ' ' + UNIT.toUpperCase() + ' TO GO' + (mins ? ' · ABOUT ' + mins + ' MIN' : '') + '</div></div>';
+      }
+    }
+    var old = $('ovphoto');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    var html = '<div id="ovwrap"><div id="ovmain"><div class="ovhead">' + (code ? '<div class="alt">' + esc(code) + '</div>' : '') +
+      '<div class="fcs">' + flip(cs) + '</div></div>' +
+      (op ? '<div class="fop">' + esc(op) + '</div>' : '') +
+      routeHtml +
+      (ty ? typeRow : '') +
+      (a.r && a.r !== cs ? '<div class="rgl"><b>' + esc(a.r) + '</b>' + 'flying as ' + esc(cs) + '</div>' : '') +
+      '</div><div id="ovside"><div id="ovslot"></div><div id="ovcred"></div></div>' +
+      '<div id="ovstats">' + grp('ALT', alt) + grp('SPEED', spd) + (age ? grp('AGE', age) : '') + '</div>' +
+      (over.length > 1 ? '<div id="ovmore">+ ' + (over.length - 1) + ' more overhead</div>' : '') + '</div>';
+    $('plist').innerHTML = html;
+    var slot = $('ovslot');
+    if (old && old.getAttribute('data-hex') === hex) {
+      slot.parentNode.replaceChild(old, slot);          // keep the same photo element: no flicker every refresh
+      if (old.getAttribute('data-shown') === '1') { $('ovside').className = 'on'; $('ovmain').className = 'hasph'; var oc = $('ovcred'); if (oc && photos[hex]) oc.innerHTML = photos[hex].site === 'Wikipedia' ? 'Stock photo of the model &middot; Wikipedia' : '&copy; ' + esc(photos[hex].by || 'photographer') + ' &middot; Planespotters.net'; }
+    } else {
+      slot.innerHTML = '<div id="ovphoto" data-hex="' + esc(hex) + '"></div>';
+      requestPhoto(hex, a.r, a.desc || a.t);
+    }
+    showPhoto(hex);
+  }
+
+  function planesMsg(m) { setText('psub', ''); $('plist').innerHTML = '<div id="pmsg">' + esc(m) + '</div>'; }
+  function renderPlanes(d) {
+    lastAircraft = d.aircraft || [];
+    var q;
+    for (q = 0; q < lastAircraft.length; q++) annotate(lastAircraft[q]);
+    drawMap();
+    var ac = d.aircraft || [], list = [], i, a, within = 0;
+    for (i = 0; i < ac.length; i++) {
+      a = ac[i];
+      if (typeof a._d === 'number' && (a.seen_pos === undefined || a.seen_pos < 30)) {
+        list.push(a);
+        if (a._d <= RANGE_NM) within++;
+      }
+    }
+    list.sort(function (x, y) { return x._d - y._d; });
+    setText('psub', within + ' within ' + RANGE_UNITS + ' ' + UNIT + ' &middot; ' + list.length + ' tracked');
+    var over = [];
+    for (i = 0; i < list.length; i++) { if (list[i]._d <= NEAR_NM) over.push(list[i]); }
+    var wasOvr = $('right').className === 'ovr';
+    $('right').className = over.length ? 'ovr' : '';
+    setText('ptitle', over.length ? '\u2708 Overhead now' : 'Planes nearby');
+    if (over.length !== 0 || wasOvr) scheduleDraw();      // the map card changes size when the overhead card opens/closes
+    if (over.length) { renderOverhead(over); return; }
+    if (!list.length) { $('plist').innerHTML = '<div id="pmsg">No aircraft with positions right now</div>'; return; }
+    var html = '', n = Math.min(MAX_ROWS, list.length);
+    for (i = 0; i < n; i++) {
+      a = list[i];
+      var cs = (a.flight || '').replace(/\s+$/, '') || a.r || String(a.hex).toUpperCase();
+      var alt = '--';
+      if (a.alt_baro === 'ground') alt = 'GND';
+      else if (typeof a.alt_baro === 'number') alt = a.alt_baro >= 18000 ? 'FL' + Math.round(a.alt_baro / 100) : commas(Math.round(a.alt_baro)) + ' ft';
+      var spd = typeof a.gs === 'number' ? Math.round(a.gs) + ' kt' : '--';
+      var dist = dfmt(a._d) + (typeof a._b === 'number' ? ' ' + compass(a._b) : '');
+      html += '<div class="prow' + (a._d <= NEAR_NM ? ' near' : '') + '"><span class="pc">' + esc(cs) + '</span>' +
+        '<span class="pt">' + esc(a.t || '') + '</span><span class="po">' + esc(a.ownOp || a.desc || '') + '</span>' +
+        '<span class="pa">' + esc(alt) + '</span><span class="ps">' + esc(spd) + '</span><span class="pd">' + esc(dist) + '</span></div>';
+    }
+    $('plist').innerHTML = html;
+  }
+
+
+  // ---- live map: Esri dark tiles + planes from your reader, drawn on a canvas (no libraries) ----
+  var cv = $('map'), ctx = cv.getContext('2d'), cssW = 0, cssH = 0;
+  var tiles = {}, tileCount = 0, trails = {}, lastAircraft = [], mapTimer = null, overheadNow = false;
+  function sizeMap() {
+    var box = $('radarcard'), w = box.clientWidth, h = box.clientHeight;
+    if (w === cssW && h === cssH) return;
+    cssW = w; cssH = h;
+    var dpr = window.devicePixelRatio || 1;
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  function lonToX(lon, ws) { return (lon + 180) / 360 * ws; }
+  function latToY(lat, ws) { var sn = Math.sin(lat * Math.PI / 180); return (0.5 - Math.log((1 + sn) / (1 - sn)) / (4 * Math.PI)) * ws; }
+  function scheduleDraw() { if (mapTimer) return; mapTimer = setTimeout(function () { mapTimer = null; drawMap(); }, 80); }
+  function altColor(a) {
+    if (a.alt_baro === 'ground') return '#8892a0';
+    var h = a.alt_baro;
+    if (typeof h !== 'number') return '#aab4c0';
+    if (h < 2000) return '#ff8a30';
+    if (h < 8000) return '#ffd23c';
+    if (h < 20000) return '#7be04f';
+    if (h < 35000) return '#3fd0c8';
+    return '#8fb0ff';
+  }
+  var ICON = [[0,-10],[2,-3],[10,2],[10,4],[2,2],[2,7],[5,9],[5,10],[0,9],[-5,10],[-5,9],[-2,7],[-2,2],[-10,4],[-10,2],[-2,-3]];
+  function drawPlane(x, y, track, color, f) {
+    var r = (typeof track === 'number' ? track : 0) * Math.PI / 180, c = Math.cos(r), s = Math.sin(r), i, px, py;
+    ctx.beginPath();
+    for (i = 0; i < ICON.length; i++) {
+      px = x + (ICON[i][0] * c - ICON[i][1] * s) * f;
+      py = y + (ICON[i][0] * s + ICON[i][1] * c) * f;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fillStyle = color; ctx.fill();
+    ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.stroke();
+  }
+  function drawMap() {
+    sizeMap();
+    if (!cssW || !cssH) return;
+    ctx.fillStyle = '#0b1117'; ctx.fillRect(0, 0, cssW, cssH);
+    var mpp = (MAP_SPAN_NM * 1852) / cssH;
+    var zt = Math.log(156543.03392 * Math.cos(HOME_LAT * Math.PI / 180) / mpp) / Math.LN2;
+    var z = Math.min(17, Math.max(1, Math.round(zt)));
+    var ws = 256 * Math.pow(2, zt), ts = 256 * Math.pow(2, zt - z), n = Math.pow(2, z);
+    var cx = lonToX(HOME_LON, ws), cy = latToY(HOME_LAT, ws);
+    var x0 = Math.floor((cx - cssW / 2) / ts), x1 = Math.floor((cx + cssW / 2) / ts);
+    var y0 = Math.floor((cy - cssH / 2) / ts), y1 = Math.floor((cy + cssH / 2) / ts), tx, ty;
+    for (tx = x0; tx <= x1; tx++) {
+      for (ty = y0; ty <= y1; ty++) {
+        if (ty < 0 || ty >= n) continue;
+        var wx = ((tx % n) + n) % n, key = z + '/' + wx + '/' + ty, t = tiles[key];
+        if (!t) {
+          if (tileCount > 200) { tiles = {}; tileCount = 0; }
+          t = { ok: false, img: new Image() };
+          (function (tt) { tt.img.onload = function () { tt.ok = true; scheduleDraw(); }; })(t);
+          t.img.src = TILE_URL.replace('{z}', z).replace('{x}', wx).replace('{y}', ty);
+          tiles[key] = t; tileCount++;
+        }
+        if (t.ok) ctx.drawImage(t.img, Math.round(cssW / 2 + tx * ts - cx), Math.round(cssH / 2 + ty * ts - cy), Math.ceil(ts) + 1, Math.ceil(ts) + 1);
+      }
+    }
+    var ppn = 1852 / mpp, mx = cssW / 2, my = cssH / 2, f = Math.max(1, Math.min(1.8, cssH / 300)), i, a;
+    // range rings
+    var rings = [5, 10, 20];
+    ctx.lineWidth = 1; ctx.font = (11 * f) + 'px Roboto, Arial, sans-serif'; ctx.textAlign = 'center';
+    for (i = 0; i < rings.length; i++) {
+      ctx.beginPath(); ctx.arc(mx, my, rings[i] * K * ppn, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(140,190,240,0.30)'; ctx.stroke();
+      ctx.fillStyle = 'rgba(160,200,240,0.65)'; ctx.fillText(rings[i] + ' ' + UNIT, mx, my - rings[i] * K * ppn - 3);
+    }
+    // overhead circle
+    ctx.beginPath(); ctx.arc(mx, my, NEAR_NM * ppn, 0, Math.PI * 2);
+    if (ctx.setLineDash) ctx.setLineDash([6, 5]);
+    ctx.strokeStyle = 'rgba(255,99,99,0.8)'; ctx.lineWidth = 1.5; ctx.stroke();
+    if (ctx.setLineDash) ctx.setLineDash([]);
+
+    // collect planes, update trails
+    var vis = [], seen = {}, hex, tr, pts, j;
+    for (i = 0; i < lastAircraft.length; i++) {
+      a = lastAircraft[i];
+      if (typeof a.lat !== 'number' || typeof a.lon !== 'number' || (a.seen_pos !== undefined && a.seen_pos > 30)) continue;
+      hex = a.hex; seen[hex] = 1;
+      tr = trails[hex] || (trails[hex] = []);
+      if (!tr.length || tr[tr.length - 1][0] !== a.lat || tr[tr.length - 1][1] !== a.lon) { tr.push([a.lat, a.lon]); if (tr.length > 45) tr.shift(); }
+      a._x = mx + (lonToX(a.lon, ws) - cx); a._y = my + (latToY(a.lat, ws) - cy);
+      if (a._x > -20 && a._x < cssW + 20 && a._y > -20 && a._y < cssH + 20) vis.push(a);
+    }
+    for (hex in trails) { if (!seen[hex]) delete trails[hex]; }
+    var over = [];
+    for (i = 0; i < vis.length; i++) { if (typeof vis[i]._d === 'number' && vis[i]._d <= NEAR_NM) over.push(vis[i]); }
+    over.sort(function (p, q) { return p._d - q._d; });
+    overheadNow = over.length > 0;
+    // trails
+    for (i = 0; i < vis.length; i++) {
+      a = vis[i]; tr = trails[a.hex];
+      if (tr.length < 2) continue;
+      ctx.beginPath();
+      for (j = 0; j < tr.length; j++) {
+        var tx2 = mx + (lonToX(tr[j][1], ws) - cx), ty2 = my + (latToY(tr[j][0], ws) - cy);
+        if (j === 0) ctx.moveTo(tx2, ty2); else ctx.lineTo(tx2, ty2);
+      }
+      ctx.strokeStyle = altColor(a); ctx.globalAlpha = 0.45; ctx.lineWidth = 1.5; ctx.stroke(); ctx.globalAlpha = 1;
+    }
+    // home marker
+    ctx.beginPath(); ctx.arc(mx, my, 6 * f, 0, Math.PI * 2);
+    ctx.fillStyle = '#6CC4F5'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+    ctx.font = 'bold ' + (12 * f) + 'px Roboto, Arial, sans-serif'; ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(6,24,44,0.85)'; ctx.fillRect(mx + 9 * f, my - 8 * f, 38 * f, 16 * f);
+    ctx.fillStyle = '#6CC4F5'; ctx.fillText('Home', mx + 12 * f, my + 4 * f);
+    // planes (far ones first so near ones draw on top)
+    vis.sort(function (p, q) { return (q._d || 999) - (p._d || 999); });
+    for (i = 0; i < vis.length; i++) {
+      a = vis[i];
+      if (typeof a._d === 'number' && a._d <= NEAR_NM) {
+        var pr = (18 + 5 * Math.sin(Date.now() / 220)) * f;
+        ctx.beginPath(); ctx.arc(a._x, a._y, pr, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255,210,60,0.20)'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#ffd23c'; ctx.stroke();
+        drawPlane(a._x, a._y, a.track, '#ffd23c', f * 1.6);
+      } else {
+        drawPlane(a._x, a._y, a.track, altColor(a), f);
+      }
+    }
+    // labels: nearest first (overhead ones are bigger and gold), skip any that would overlap one already placed
+    var order = vis.slice(0).sort(function (p, q) { return (p._d || 999) - (q._d || 999); });
+    var placed = [], count = 0;
+    for (i = 0; i < order.length && count < 12; i++) {
+      a = order[i];
+      var isO = typeof a._d === 'number' && a._d <= NEAR_NM, k = isO ? 1.35 : 1;
+      var cs = (a.flight || '').replace(/\s+$/, '') || a.r || String(a.hex).toUpperCase();
+      var alt = a.alt_baro === 'ground' ? 'GND' : (typeof a.alt_baro === 'number' ? (a.alt_baro >= 18000 ? 'FL' + Math.round(a.alt_baro / 100) : commas(Math.round(a.alt_baro)) + ' ft') : '');
+      requestAircraft(String(a.hex)); requestRoute(cs);
+      var full = fullType(a), rt = routes[cs];   // rt is false/undefined until the lookup answers
+      var l2 = (!full && a.t ? a.t + ' ' : '') + alt + (typeof a.gs === 'number' ? '  ' + Math.round(a.gs) + ' kt' : '');
+      var tail = (a.r && a.r !== cs) ? a.r : '';
+      var l1 = tail ? cs + '  ' + tail : cs, l0 = tagOf(a).toUpperCase();
+      var rows = [{ t: l1, b: 1, s: 12, c: isO ? '#1a1300' : '#ffffff' },
+                  { t: l0, b: 1, s: 9.5, c: isO ? '#5a4200' : (l0 === 'PRIVATE AIRCRAFT' ? '#7dff8a' : '#ffb000') }];
+      if (full) rows.push({ t: full, b: 0, s: 11, c: isO ? '#1a1300' : '#ffffff' });
+      if (rt) rows.push({ t: routeTxt(rt), b: 0, s: 11, c: isO ? '#3a2d00' : '#8fd0ff' });
+      rows.push({ t: l2, b: 0, s: 11, c: isO ? '#3a2d00' : '#b9cde2' });
+      var bw = 0, bh = (12 * rows.length + 4) * f * k, ri;
+      for (ri = 0; ri < rows.length; ri++) { ctx.font = rowFont(rows[ri], f * k); bw = Math.max(bw, ctx.measureText(rows[ri].t).width); }
+      bw += 10;
+      var bx = a._x + 12 * f * k, by = a._y - 14 * f * k;
+      if (bx + bw > cssW - 4) bx = a._x - 12 * f * k - bw;
+      if (by < 2) by = 2; if (by + bh > cssH - 2) by = cssH - 2 - bh;
+      var clash = false;
+      if (!isO) {
+        for (j = 0; j < placed.length; j++) {
+          var p2 = placed[j];
+          if (bx < p2[0] + p2[2] && bx + bw > p2[0] && by < p2[1] + p2[3] && by + bh > p2[1]) { clash = true; break; }
+        }
+      }
+      if (clash) continue;
+      placed.push([bx, by, bw, bh]); count++;
+      ctx.fillStyle = isO ? '#ffd23c' : 'rgba(6,24,44,0.82)'; ctx.fillRect(bx, by, bw, bh);
+      ctx.textAlign = 'left';
+      for (ri = 0; ri < rows.length; ri++) { ctx.font = rowFont(rows[ri], f * k); ctx.fillStyle = rows[ri].c; ctx.fillText(rows[ri].t, bx + 5, by + (12 + 12 * ri) * f * k); }
+    }
+    // OVERHEAD banner across the top of the map
+    if (over.length) {
+      var o = over[0];
+      var ocs = (o.flight || '').replace(/\s+$/, '') || o.r || String(o.hex).toUpperCase();
+      var oalt = o.alt_baro === 'ground' ? 'on the ground' : (typeof o.alt_baro === 'number' ? (o.alt_baro >= 18000 ? 'FL' + Math.round(o.alt_baro / 100) : commas(Math.round(o.alt_baro)) + ' ft') : '');
+      var txt = '✈  OVERHEAD  ' + ocs + (o.t ? '  ·  ' + o.t : '') + (oalt ? '  ·  ' + oalt : '') +
+        (typeof o.gs === 'number' ? '  ·  ' + Math.round(o.gs) + ' kt' : '') + '  ·  ' + dfmt(o._d) +
+        (typeof o._b === 'number' ? ' ' + compass(o._b) : '') + (over.length > 1 ? '  (+' + (over.length - 1) + ' more)' : '');
+      var bh2 = 34 * f;
+      ctx.fillStyle = 'rgba(255,210,60,0.96)'; ctx.fillRect(0, 0, cssW, bh2);
+      ctx.fillStyle = '#1a1300'; ctx.textAlign = 'left'; ctx.font = 'bold ' + (19 * f) + 'px Roboto, Arial, sans-serif';
+      ctx.fillText(txt, 12, bh2 * 0.70);
+    }
+    ctx.font = (10 * f) + 'px Roboto, Arial, sans-serif'; ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(255,255,255,0.45)';
+    ctx.fillText('Map: Esri · Planes: your ADS-B receiver', cssW - 6, cssH - 5);
+    setText('radarlabel', 'Live traffic &middot; ' + vis.length + ' in view');
+    $('radarlabel').style.display = overheadNow ? 'none' : 'block';
+    $('radarcard').style.boxShadow = overheadNow ? '0 0 0 3px #ffd23c, 0 0 28px rgba(255,210,60,0.65)' : 'none';
+  }
+
+  // ---- NWS alerts ----
+  function loadAlerts() {
+    getJSON('https://api.weather.gov/alerts/active?point=' + LAT + ',' + LON, function (err, d) {
+      var box = $('alert');
+      if (err || !d || !d.features || !d.features.length) { box.style.display = 'none'; return; }
+      var names = [], i;
+      for (i = 0; i < d.features.length; i++) { names.push(d.features[i].properties.event); }
+      box.innerHTML = '⚠️ ' + names.join(' • ');
+      box.style.display = 'block';
+    });
+  }
+
+
+  tick();
+  setInterval(tick, 1000);
+  loadCfg(); loadWeather(); loadAlerts(); loadPlanes(); drawMap();
+  window.onresize = function () { drawMap(); };
+  setInterval(function () { if (overheadNow) drawMap(); }, 400);   // keeps the overhead ring pulsing
+  setInterval(loadPlanes, 2000);
+  setInterval(loadWeather, 10 * 60 * 1000);
+  setInterval(loadAlerts, 5 * 60 * 1000);
+  setInterval(loadCfg, 5 * 60 * 1000);
+  // Orders from the admin page (Screen off now / Screen on now / Reload page): asked once a minute; each order runs once.
+  var cmdN = null; try { cmdN = localStorage.getItem('cmdN'); } catch (e) { /* no storage: memory only */ }
+  function pollCmd() {
+    if (!window.TRACKER_CFG) return;
+    xhrJSON(window.TRACKER_CFG.replace('/settings?', '/cmd?') + '&t=' + new Date().getTime(), function (c) {
+      if (!c || !c.n || String(c.n) === cmdN) return;
+      var seen = cmdN !== null; cmdN = String(c.n);
+      try { localStorage.setItem('cmdN', cmdN); } catch (e) { /* ignore */ }
+      if (!seen) return;   // first run on this tablet: remember the latest order without running an old one
+      try {
+        if (c.a === 'screenOff') { manual = 'off'; tick(); } else if (c.a === 'screenOn') { manual = 'on'; tick(); } else if (c.a === 'reload') { location.reload(); }
+        else if (c.a === 'clearCache') { if (typeof fully !== 'undefined' && fully.clearCache) { fully.clearCache(); } location.reload(); }
+        else if (c.a === 'restart') { if (typeof fully !== 'undefined' && fully.restartApp) { fully.restartApp(); } }
+        else if (c.a === 'speak') { if (typeof fully !== 'undefined' && fully.textToSpeech && c.t) { fully.textToSpeech(c.t); } }
+      } catch (e) { /* no Fully PLUS: nothing happens */ }
+    });
+  }
+  function checkIn() {   // lets the admin page show online / last seen / battery / Wi-Fi / address
+    if (!window.TRACKER_CFG) return;
+    var s = {};
+    try { if (typeof fully !== 'undefined') { s.battery = fully.getBatteryLevel(); s.wifi = fully.getWifiSignalLevel(); s.ip = fully.getIp4Address(); } } catch (e) { /* ignore */ }
+    var r = new XMLHttpRequest();
+    r.open('POST', window.TRACKER_CFG.replace('/settings?', '/status?'), true);
+    r.timeout = 8000;
+    r.send(JSON.stringify(s));
+  }
+  pollCmd(); checkIn(); setInterval(pollCmd, 3 * 60000); setInterval(checkIn, 15 * 60000);
+  (function () {   // reload at 4 AM so a new copy from the Worker (via the starter page) gets picked up
+    var n = new Date(), t = new Date(n.getFullYear(), n.getMonth(), n.getDate(), 4, 0, 0);
+    if (t <= n) t.setDate(t.getDate() + 1);
+    setTimeout(function () { location.reload(); }, t - n);
+  }());
+})();
+</script>
+</body>
+</html>

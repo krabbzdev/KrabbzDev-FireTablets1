@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tablet Control</title>
+<style>
+:root{--bg:#f4f7fb;--card:#fff;--text:#12243a;--muted:#5b6b7e;--line:#d5deea;--pri:#0048FE;--sec:#033C74;--ok:#1a7f37;--bad:#b3261e}
+@media(prefers-color-scheme:dark){:root{--bg:#0c1622;--card:#14233a;--text:#e8eef6;--muted:#9fb0c4;--line:#2a3d57;--pri:#6CC4F5;--sec:#6CC4F5;--ok:#56d364;--bad:#ff8a80}}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 system-ui,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:16px}
+a{color:var(--pri)}
+h1{font-size:22px;color:var(--sec);margin:8px 0 16px}h2{font-size:18px;margin:0}
+#grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));gap:16px;align-items:start}
+.card{background:var(--card);border-radius:16px;box-shadow:0 2px 10px rgba(0,0,0,.08);padding:20px}
+.sub{color:var(--muted);font-size:14px;margin:2px 0}
+.ok{color:var(--ok);font-weight:600}.bad{color:var(--bad);font-weight:600}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
+.sec{border-top:1px solid var(--line);margin-top:16px;padding-top:4px}
+h3{font-size:15px;margin:12px 0 0}
+input[type=text],input[type=password],input[type=search]{flex:1;min-width:140px;box-sizing:border-box;padding:9px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text);font:inherit}
+button{padding:10px 14px;border:0;border-radius:10px;background:var(--pri);color:#fff;font:600 14px system-ui;cursor:pointer}
+@media(prefers-color-scheme:dark){button{color:#06182c}}
+button.alt{background:var(--line);color:var(--text)}
+#msg{position:sticky;top:0;z-index:9;margin:0 0 12px;padding:12px 16px;border-radius:12px;background:var(--pri);color:#fff;font-weight:600;display:none}
+@media(prefers-color-scheme:dark){#msg{color:#06182c}}
+table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}td{border-top:1px solid var(--line);padding:5px 4px;vertical-align:middle;word-break:break-all}
+td.k{color:var(--muted);width:42%}
+img.shot{max-width:100%;border-radius:10px;margin-top:8px}
+details{margin-top:12px}summary{cursor:pointer;font-weight:600}
+</style></head><body><main>
+<h1>Tablet Control</h1>
+<div id="msg"></div>
+<div id="grid"></div>
+<p class="sub">Runs on this PC and talks to each tablet's Fully Remote Administration over your network. For changes from outside your network, use the Photo Frame Manager on your Worker.</p>
+</main>
+<script>
+var T = [], SET = {}, $ = function (i) { return document.getElementById(i); };
+function say(t) { var m = $('msg'); m.textContent = t; m.style.display = 'block'; }
+function call(id, cmd, params) {
+  return fetch('/api/t/' + id + '/' + cmd + '?' + new URLSearchParams(params || {})).then(function (r) {
+    if (r.status === 401) { throw new Error('Enter this tablet\'s Remote Admin password first.'); }
+    if (r.status === 403) { throw new Error('The tablet refused it. Check the password.'); }
+    if (!r.ok) { return r.json().then(function (j) { throw new Error(j.error || ('Error ' + r.status)); }, function () { throw new Error('Error ' + r.status); }); }
+    return r;
+  });
+}
+function act(t, cmd, params, done) {
+  say(t.name + ': sending...');
+  call(t.id, cmd, params).then(function () { say(t.name + ': done.'); if (done) { done(); } }).catch(function (e) { say(t.name + ': ' + e.message); });
+}
+function card(t) {
+  var id = t.id;
+  return '<div class="card"><h2>' + t.name + '</h2><div class="sub">' + t.ip + ' &middot; <a href="http://' + t.ip + ':2323" target="_blank" rel="noopener">Fully admin page</a></div>' +
+  '<div class="sub" id="st-' + id + '">Checking...</div>' +
+  '<div class="row"><input type="password" id="pw-' + id + '" placeholder="Remote Admin password' + (t.hasPassword ? ' (saved)' : '') + '"><button class="alt" data-do="savepw" data-id="' + id + '">Save password</button></div>' +
+  '<div class="sec"><h3>Quick controls</h3><div class="row">' +
+  [['startScreensaver', 'Dark screen'], ['stopScreensaver', 'Wake screen'], ['screenOff', 'Hard screen off'], ['screenOn', 'Hard screen on'], ['loadStartUrl', 'Reload start page'], ['clearCache', 'Clear cache'], ['restartApp', 'Restart Fully']].map(function (b) {
+    return '<button class="alt" data-do="cmd" data-c="' + b[0] + '" data-id="' + id + '">' + b[1] + '</button>'; }).join('') + '</div></div>' +
+  '<div class="sec"><h3>Start URL</h3><div class="row"><input type="text" id="url-' + id + '" placeholder="https://... or file:///sdcard/..."><button data-do="starturl" data-id="' + id + '">Set and load</button></div>' + (t.startUrl ? '<div class="row"><button class="alt" data-do="stdurl" data-id="' + id + '">Use standard Start URL</button><span class="sub">' + esc(t.startUrl) + '</span></div>' : '') + '</div>' +
+  (t.tracker ? '<div class="sec"><h3>Tracker settings</h3><div class="sub">Saved into the Start URL. Blank = the default shown.</div>' + [['dimStart', 'Dim starts (hour)', '21'], ['dimEnd', 'Dim ends (hour)', '8'], ['nightPct', 'Night brightness %', '10'], ['dayPct', 'Day brightness %', '100'], ['offStart', 'Dark screen from (hour)', '21'], ['offEnd', 'Wake screen at (hour)', '8'], ['radius', 'Overhead radius', '2'], ['range', 'Count planes within', '25']].map(function (f) {
+      return '<div class="row"><span class="sub" style="min-width:180px">' + f[1] + '</span><input type="text" id="tr-' + id + '-' + f[0] + '" placeholder="' + f[2] + '"></div>'; }).join('') +
+    '<div class="row"><label><input type="checkbox" id="tr-' + id + '-miles" checked> Use miles (untick for nautical miles)</label></div><div class="row"><button class="alt" data-do="trload" data-id="' + id + '">Load current</button><button data-do="trsave" data-id="' + id + '">Save and reload</button></div></div>' : '') +
+  (T.length > 1 ? '<div class="sec"><h3>Copy from the other tablet</h3><div class="row"><button class="alt" data-do="copyss" data-id="' + id + '">Copy its screensaver settings here</button></div></div>' : '') +
+  '<div class="sec"><h3>Say or show something</h3><div class="row"><input type="text" id="say-' + id + '" placeholder="Text"><button class="alt" data-do="speak" data-id="' + id + '">Speak</button><button class="alt" data-do="overlay" data-id="' + id + '">Show on screen</button></div>' +
+  '<div class="row"><span class="sub">Volume</span><input type="range" id="vol-' + id + '" min="0" max="100" value="50"><button class="alt" data-do="vol" data-id="' + id + '">Set</button></div></div>' +
+  '<div class="sec"><h3>Screenshot</h3><div class="row"><button class="alt" data-do="shot" data-id="' + id + '">Take screenshot</button></div><div id="shot-' + id + '"></div></div>' +
+  '<details><summary>Device info</summary><table id="info-' + id + '"></table></details>' +
+  '<details><summary>All Fully settings</summary><div class="row"><button class="alt" data-do="sssettings" data-id="' + id + '">Show screensaver settings</button><button class="alt" data-do="loadset" data-id="' + id + '">Load settings</button><input type="search" id="q-' + id + '" placeholder="Search settings"></div><table id="set-' + id + '"></table></details></div>';
+}
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); }
+function status(t) {
+  call(t.id, 'getDeviceInfo', { type: 'json' }).then(function (r) { return r.json(); }).then(function (d) {
+    var pick = function (re) { for (var k in d) { if (re.test(k)) { return d[k]; } } };
+    var bits = [pick(/^batteryLevel$|battery/i), pick(/wifiSignal/i), pick(/screenOn|isScreenOn/i)];
+    $('st-' + t.id).innerHTML = '<span class="ok">Online</span>' + (bits[0] != null ? ' &middot; battery ' + esc(bits[0]) + '%' : '') + (bits[1] != null ? ' &middot; Wi-Fi ' + esc(bits[1]) : '') +
+      (bits[2] != null ? ' &middot; screen ' + (bits[2] ? 'on' : 'off') : '') + (pick(/^currentPage$|currentUrl/i) ? '<br>Showing ' + esc(pick(/^currentPage$|currentUrl/i)) : '');
+    $('info-' + t.id).innerHTML = Object.keys(d).map(function (k) { return '<tr><td class="k">' + esc(k) + '</td><td>' + esc(typeof d[k] === 'object' ? JSON.stringify(d[k]) : d[k]) + '</td></tr>'; }).join('');
+  }).catch(function (e) { $('st-' + t.id).innerHTML = '<span class="bad">Not responding</span> &middot; ' + esc(e.message); });
+}
+function renderSettings(t) {
+  var q = ($('q-' + t.id).value || '').toLowerCase(), s = SET[t.id] || {}, keys = Object.keys(s).filter(function (k) { return k.toLowerCase().indexOf(q) > -1; }).sort();
+  $('set-' + t.id).innerHTML = keys.slice(0, 150).map(function (k) {
+    var v = s[k], isB = typeof v === 'boolean' || v === 'true' || v === 'false', cell = isB
+      ? '<input type="checkbox" data-k="' + esc(k) + '"' + (String(v) === 'true' ? ' checked' : '') + '>'
+      : '<input type="text" data-k="' + esc(k) + '" value="' + esc(v) + '">';
+    return '<tr><td class="k">' + esc(k) + '</td><td>' + cell + '</td><td><button class="alt" data-do="apply" data-id="' + t.id + '" data-k="' + esc(k) + '" data-b="' + (isB ? 1 : 0) + '">Apply</button></td></tr>';
+  }).join('') + (keys.length > 150 ? '<tr><td colspan="3" class="sub">Showing 150 of ' + keys.length + '. Type in the search box to narrow it.</td></tr>' : '');
+}
+function loadSettings(t, then) {
+  say(t.name + ': loading settings...');
+  call(t.id, 'listSettings', { type: 'json' }).then(function (r) { return r.json(); }).then(function (d) {
+    var o = {}; if (Array.isArray(d)) { d.forEach(function (x) { if (x && x.key != null) { o[x.key] = x.value; } }); } else { o = d; }
+    SET[t.id] = o; renderSettings(t); say(t.name + ': ' + Object.keys(o).length + ' settings loaded.'); if (then) { then(); }
+  }).catch(function (e) { say(t.name + ': ' + e.message); });
+}
+function startKey(id) { return Object.keys(SET[id] || {}).filter(function (k) { return /^start.?url$/i.test(k); })[0]; }
+function setStartUrl(t, u) {
+  var go = function () {
+    var key = startKey(t.id);
+    if (!key) { say(t.name + ': could not find the Start URL setting. Open "All Fully settings" and search "start".'); return; }
+    act(t, 'setStringSetting', { key: key, value: u }, function () { SET[t.id][key] = u; call(t.id, 'loadStartUrl').then(function () { say(t.name + ': saved and reloaded.'); }); });
+  };
+  if (SET[t.id]) { go(); } else { loadSettings(t, go); }
+}
+function tabletOf(id) { return T.filter(function (x) { return x.id === id; })[0]; }
+document.addEventListener('click', function (e) {
+  var b = e.target, d = b.getAttribute && b.getAttribute('data-do'); if (!d) { return; }
+  var id = b.getAttribute('data-id'), t = tabletOf(id);
+  if (d === 'stdurl') { $('url-' + id).value = t.startUrl; d = 'starturl'; }
+  if (d === 'savepw') {
+    var p = $('pw-' + id).value; if (!p) { say('Type the password first.'); return; }
+    fetch('/api/password', { method: 'POST', body: JSON.stringify({ id: id, password: p }) }).then(function () { $('pw-' + id).value = ''; say(t.name + ': password saved.'); status(t); });
+  } else if (d === 'cmd') { act(t, b.getAttribute('data-c'), {}, function () { setTimeout(function () { status(t); }, 1500); });
+  } else if (d === 'speak') { var x = $('say-' + id).value.trim(); if (!x) { say('Type something first.'); return; } act(t, 'textToSpeech', { text: x });
+  } else if (d === 'overlay') { var y = $('say-' + id).value.trim(); act(t, 'setOverlayMessage', { text: y });
+  } else if (d === 'vol') { act(t, 'setAudioVolume', { level: $('vol-' + id).value, stream: 3 });
+  } else if (d === 'shot') {
+    say(t.name + ': taking screenshot...');
+    call(id, 'getScreenshot', { t: Date.now() }).then(function (r) { return r.blob(); }).then(function (bl) {
+      $('shot-' + id).innerHTML = '<img class="shot" src="' + URL.createObjectURL(bl) + '" alt="Screenshot of ' + esc(t.name) + '">'; say(t.name + ': screenshot taken.');
+    }).catch(function (er) { say(t.name + ': ' + er.message); });
+  } else if (d === 'copyss') {
+    var src = T.filter(function (x) { return x.id !== id; })[0];
+    say('Reading screensaver settings from ' + src.name + '...');
+    call(src.id, 'listSettings', { type: 'json' }).then(function (r) { return r.json(); }).then(function (data) {
+      var o = {}; if (Array.isArray(data)) { data.forEach(function (x) { if (x && x.key != null) { o[x.key] = x.value; } }); } else { o = data; }
+      var keys = Object.keys(o).filter(function (k) { return /screensaver/i.test(k) && !/password/i.test(k); }), n = 0;
+      if (!keys.length) { say('No screensaver settings found on ' + src.name + '.'); return; }
+      return keys.reduce(function (p, k) {
+        return p.then(function () {
+          var v = o[k], isB = typeof v === 'boolean' || v === 'true' || v === 'false';
+          return call(id, isB ? 'setBooleanSetting' : 'setStringSetting', { key: k, value: String(v) }).then(function () { n++; });
+        });
+      }, Promise.resolve()).then(function () { say(t.name + ': copied ' + n + ' screensaver settings from ' + src.name + '.'); });
+    }).catch(function (er) { say(t.name + ': ' + er.message); });
+  } else if (d === 'sssettings') { loadSettings(t, function () { $('q-' + id).value = 'screensaver'; renderSettings(t); });
+  } else if (d === 'loadset') { loadSettings(t);
+  } else if (d === 'apply') {
+    var k = b.getAttribute('data-k'), inp = b.parentNode.parentNode.querySelector('input'), isB = b.getAttribute('data-b') === '1';
+    act(t, isB ? 'setBooleanSetting' : 'setStringSetting', { key: k, value: isB ? String(inp.checked) : inp.value });
+  } else if (d === 'starturl') {
+    var u = $('url-' + id).value.trim(); if (!u) { say('Type the address first.'); return; }
+    setStartUrl(t, u);
+  } else if (d === 'trsave') {
+    var base = t.startUrl.split('?')[0], ps = [];
+    ['dimStart', 'dimEnd', 'nightPct', 'dayPct', 'offStart', 'offEnd', 'radius', 'range'].forEach(function (f) {
+      var val = $('tr-' + id + '-' + f).value.trim(); if (val !== '') { if (!/^\d{1,3}$/.test(val)) { ps.bad = f; } ps.push(f + '=' + val); } });
+    if (ps.bad) { say('"' + ps.bad + '" must be a whole number.'); return; }
+    if (!$('tr-' + id + '-miles').checked) { ps.push('miles=false'); }
+    setStartUrl(t, base + (ps.length ? '?' + ps.join('&') : ''));
+  } else if (d === 'trload') {
+    var fillFrom = function () {
+      var key = startKey(id), cur = key ? String(SET[id][key]) : '', q = cur.indexOf('?') > -1 ? cur.split('?')[1] : '', got = {};
+      q.split('&').forEach(function (kv) { var a = kv.split('='); if (a[0]) { got[a[0]] = a[1] || ''; } });
+      ['dimStart', 'dimEnd', 'nightPct', 'dayPct', 'offStart', 'offEnd', 'radius', 'range'].forEach(function (f) { $('tr-' + id + '-' + f).value = got[f] || ''; });
+      $('tr-' + id + '-miles').checked = got.miles !== 'false'; say(t.name + ': loaded the current tracker settings.');
+    };
+    if (SET[id]) { fillFrom(); } else { loadSettings(t, fillFrom); }
+  }
+});
+document.addEventListener('input', function (e) { var m = /^q-(.+)$/.exec(e.target.id || ''); if (m && tabletOf(m[1])) { renderSettings(tabletOf(m[1])); } });
+fetch('/api/config').then(function (r) { return r.json(); }).then(function (c) {
+  T = c; $('grid').innerHTML = c.map(card).join(''); c.forEach(status);
+  setInterval(function () { c.forEach(status); }, 30000);
+}).catch(function () { say('Cannot reach the Tablet Control program. Is its window still open?'); });
+</script></body></html>

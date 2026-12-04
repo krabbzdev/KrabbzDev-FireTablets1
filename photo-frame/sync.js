@@ -1,0 +1,195 @@
+#!/usr/bin/env node
+// Downloads an iCloud Shared Album into memory (nothing is saved on this PC), zips it, and tells the tablet (Fully's Remote Admin, port 2323) to fetch the zip from this PC.
+// Usage: node sync.js [shared-album-url-or-token] [--no-push]
+// The album link is also read from album.txt (asked once, then saved) or the ALBUM env var. Needs Node 18+ (built-in fetch). No adb, no cloud.
+// Uses Apple's undocumented shared-stream web API, so it can break if Apple changes it.
+'use strict';
+var fs = require('fs');
+var path = require('path');
+var os = require('os');
+var http = require('http');
+
+var MAX_SIDE = 4096;          // biggest derivative to use
+var TABLET = process.env.TABLET_IP || '10.3.40.146', DEST = 'photoframe'; // DEST is the folder on the tablet (/sdcard/photoframe)
+var PW_FILE = process.env.FF_PW_FILE || path.join(os.homedir(), 'photoframe-tablet-passwords.json'); // saved by Tablet Control
+var B62 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+
+function tokenOf(s) { var m = /#([^#\s]+)\s*$/.exec(s.trim()); return m ? m[1] : s.trim(); }
+function b62(s) { var n = 0, i; for (i = 0; i < s.length; i++) { n = n * 62 + B62.indexOf(s.charAt(i)); } return n; }
+function hostOf(token) {
+  var part = token.charAt(0) === 'A' ? b62(token.charAt(1)) : b62(token.substr(1, 2));
+  return 'p' + (part < 10 ? '0' + part : part) + '-sharedstreams.icloud.com';
+}
+
+async function post(host, token, endpoint, body) {
+  for (var tries = 0; tries < 3; tries++) {
+    var res = await fetch('https://' + host + '/' + token + '/sharedstreams/' + endpoint,
+      { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body) });
+    if (res.status === 330) { // Apple says: use another host
+      var j = await res.json(); host = j['X-Apple-MMe-Host']; continue;
+    }
+    if (!res.ok) { throw new Error(endpoint + ' failed: HTTP ' + res.status); }
+    return { host: host, data: await res.json() };
+  }
+  throw new Error(endpoint + ': too many redirects');
+}
+
+// Pick the largest still-image derivative up to MAX_SIDE (or the smallest one if all are bigger).
+function pick(photo) {
+  if (photo.mediaAssetType === 'video') { return null; }
+  var keys = Object.keys(photo.derivatives || {}).filter(function (k) { return /^\d+$/.test(k); })
+    .map(Number).sort(function (a, b) { return a - b; });
+  if (!keys.length) { return null; }
+  var ok = keys.filter(function (k) { return k <= MAX_SIDE; });
+  var k = String(ok.length ? ok[ok.length - 1] : keys[0]);
+  return photo.derivatives[k].checksum;
+}
+
+
+// ---- Captions: place (from the photo's GPS), date taken, album caption ----
+function gpsFromTiff(dv) {
+  var le = dv.getUint16(0) === 0x4949, u16 = function (o) { return dv.getUint16(o, le); }, u32 = function (o) { return dv.getUint32(o, le); };
+  var find = function (ifd, tag) { var n = u16(ifd); for (var k = 0; k < n; k++) { var e = ifd + 2 + k * 12; if (u16(e) === tag) { return e; } } return -1; };
+  var gp = find(u32(4), 0x8825); // GPS IFD pointer
+  if (gp < 0) { return null; }
+  var g = u32(gp + 8), la = find(g, 2), lo = find(g, 4);
+  if (la < 0 || lo < 0) { return null; }
+  var rat = function (e) { var o = u32(e + 8); return [0, 1, 2].reduce(function (sum, k) { return sum + u32(o + k * 8) / u32(o + k * 8 + 4) / Math.pow(60, k); }, 0); };
+  var ref = function (tag) { var e = find(g, tag); return e < 0 ? '' : String.fromCharCode(dv.getUint8(e + 8)); };
+  var lat = rat(la) * (ref(1) === 'S' ? -1 : 1), lon = rat(lo) * (ref(3) === 'W' ? -1 : 1);
+  return isFinite(lat) && isFinite(lon) && (lat || lon) ? { lat: lat, lon: lon } : null;
+}
+function parseGps(b) { // b = a JPEG (Buffer)
+  try {
+    if (b[0] !== 0xff || b[1] !== 0xd8) { return null; }
+    for (var i = 2; i + 10 < b.length && b[i] === 0xff; i += 2 + ((b[i + 2] << 8) | b[i + 3])) {
+      var len = (b[i + 2] << 8) | b[i + 3];
+      if (b[i + 1] === 0xe1 && String.fromCharCode(b[i + 4], b[i + 5], b[i + 6], b[i + 7]) === 'Exif') {
+        return gpsFromTiff(new DataView(b.buffer, b.byteOffset + i + 10, len - 8));
+      }
+    }
+  } catch (e) { /* EXIF cut off or malformed: no location */ }
+  return null;
+}
+var PLACES_FILE = path.join(__dirname, 'places.json'), places = {}; try { places = JSON.parse(fs.readFileSync(PLACES_FILE, 'utf8')); } catch (e) { /* first run */ }
+var lastLookup = 0;
+async function placeName(gps) { // coordinates are rounded to ~1 km before they leave this PC; answers are remembered in places.json
+  var key = gps.lat.toFixed(2) + ',' + gps.lon.toFixed(2);
+  if (places[key] !== undefined) { return places[key]; }
+  var wait = lastLookup + 1100 - Date.now(); if (wait > 0) { await new Promise(function (r) { setTimeout(r, wait); }); } // the place service allows 1 request a second
+  lastLookup = Date.now();
+  try {
+    var res = await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&lat=' + gps.lat.toFixed(2) + '&lon=' + gps.lon.toFixed(2), { headers: { 'User-Agent': 'KrabbzDev-PhotoFrame/1.0' } });
+    if (!res.ok) { return ''; } // not remembered: try again next time
+    var a = (await res.json()).address || {};
+    places[key] = [a.city || a.town || a.village || a.hamlet || a.county, a.country_code === 'us' ? a.state : a.country].filter(Boolean).join(', ');
+    return places[key];
+  } catch (e) { return ''; }
+}
+
+var CRC = []; (function () { for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) { c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; } CRC[n] = c >>> 0; } })();
+function crc32(b) { var c = 0xFFFFFFFF; for (var i = 0; i < b.length; i++) { c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); } return (c ^ 0xFFFFFFFF) >>> 0; }
+
+// Minimal zip writer (no compression: JPEGs are already compressed). files = [{ name, data: Buffer }]
+function zip(files) {
+  var parts = [], central = [], off = 0;
+  files.forEach(function (f) {
+    var name = Buffer.from(f.name, 'utf8'), crc = crc32(f.data), h = Buffer.alloc(30);
+    h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt16LE(0x0800, 6); h.writeUInt16LE(0, 8); h.writeUInt16LE(0, 10); h.writeUInt16LE(0x21, 12);
+    h.writeUInt32LE(crc, 14); h.writeUInt32LE(f.data.length, 18); h.writeUInt32LE(f.data.length, 22); h.writeUInt16LE(name.length, 26); h.writeUInt16LE(0, 28);
+    var c = Buffer.alloc(46);
+    c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt16LE(0x0800, 8); c.writeUInt16LE(0, 10); c.writeUInt16LE(0, 12); c.writeUInt16LE(0x21, 14);
+    c.writeUInt32LE(crc, 16); c.writeUInt32LE(f.data.length, 20); c.writeUInt32LE(f.data.length, 24); c.writeUInt16LE(name.length, 28); c.writeUInt32LE(off, 42);
+    parts.push(h, name, f.data); central.push(c, name); off += 30 + name.length + f.data.length;
+  });
+  var cd = Buffer.concat(central), end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(files.length, 8); end.writeUInt16LE(files.length, 10); end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(off, 16);
+  return Buffer.concat(parts.concat([cd, end]));
+}
+
+function myIp() { // this PC's address on the tablet's network
+  var all = [].concat.apply([], Object.keys(os.networkInterfaces()).map(function (k) { return os.networkInterfaces()[k]; })).filter(function (a) { return a.family === 'IPv4' && !a.internal; });
+  var pre = TABLET.split('.').slice(0, 3).join('.') + '.', same = all.filter(function (a) { return a.address.indexOf(pre) === 0; })[0];
+  return (same || all[0]).address;
+}
+
+// Serve the zip, ask the tablet to download and unpack it (trying the folder in the forms Fully accepts), wait until it has the whole file.
+function push(zipBuf) {
+  var pw; try { pw = JSON.parse(fs.readFileSync(PW_FILE, 'utf8')).living; } catch (e) { /* none */ }
+  var q = pw ? 'password=' + encodeURIComponent(pw) + '&' : ''; // no saved password: the Living Room has none set
+  var DIRS = [DEST, '/sdcard/' + DEST, '/storage/emulated/0/' + DEST], fetched = false, srv;
+  var sent = new Promise(function (ok) { srv = http.createServer(function (req, res) {
+    res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': zipBuf.length });
+    res.end(zipBuf, function () { fetched = true; ok(); });
+  }); });
+  var wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  return new Promise(function (resolve, reject) {
+    var timer = setTimeout(function () { srv.close(); reject(new Error('The tablet never downloaded the zip (is it on, and is Remote Administration on?)')); }, 300000);
+    srv.listen(0, '0.0.0.0', async function () {
+      var url = 'http://' + myIp() + ':' + srv.address().port + '/photoframe.zip', last = '';
+      try {
+        for (var i = 0; i < DIRS.length; i++) {
+          var r = await fetch('http://' + TABLET + ':2323/loadZipFile?' + q + 'type=json&dir=' + encodeURIComponent(DIRS[i]) + '&url=' + encodeURIComponent(url));
+          last = (await r.text()).slice(0, 160);
+          console.log('Folder "' + DIRS[i] + '": tablet answered HTTP ' + r.status + ' ' + last);
+          if (r.ok && !/"status"\s*:\s*"Error"/i.test(last)) {
+            await Promise.race([sent, wait(120000)]); await wait(3000); // let it finish unpacking
+            clearTimeout(timer); srv.close();
+            if (!fetched) { return reject(new Error('The tablet said OK but never downloaded the zip.')); }
+            return resolve(DIRS[i]);
+          }
+        }
+        throw new Error('The tablet refused the photos every way I tried: ' + last + '\nLook at the tablet screen: if it asks for permission to access files, tap Allow, then run this again.');
+      } catch (e) { clearTimeout(timer); srv.close(); reject(e.cause ? new Error('Cannot reach the tablet at ' + TABLET + ': ' + e.message) : e); }
+    });
+  });
+}
+
+async function main() {
+  var args = process.argv.slice(2), push_ = args.indexOf('--no-push') < 0;
+  var input = args.filter(function (a) { return a.charAt(0) !== '-'; })[0] || process.env.ALBUM ||
+    (fs.existsSync(path.join(__dirname, 'album.txt')) && fs.readFileSync(path.join(__dirname, 'album.txt'), 'utf8').split('\n')[0]);
+  if (!input && process.stdin.isTTY) { // first run: ask once, remember it
+    input = await new Promise(function (ok) { var rl = require('readline').createInterface({ input: process.stdin, output: process.stdout }); rl.question('Paste the iCloud shared album link: ', function (a) { rl.close(); ok(a.trim()); }); });
+    if (input) { fs.writeFileSync(path.join(__dirname, 'album.txt'), input + '\n'); }
+  }
+  if (!input) { console.error('Give the shared album link: node sync.js <url>'); process.exit(1); }
+  var token = tokenOf(input), host = hostOf(token);
+
+  var stream = await post(host, token, 'webstream', { streamCtag: null });
+  host = stream.host;
+  var photos = stream.data.photos || [], wanted = {}, guids = [];
+  var meta = {};
+  photos.forEach(function (p) { var c = pick(p); if (c) { wanted[p.photoGuid] = c; guids.push(p.photoGuid); meta[p.photoGuid] = { d: p.dateCreated || '', c: p.caption || '' }; } });
+  if (!guids.length) { console.error('No photos found in that album.'); process.exit(1); }
+
+  var urls = await post(host, token, 'webasseturls', { photoGuids: guids });
+  var items = urls.data.items || {}, locs = urls.data.locations || {};
+  var files = [], names = []; // everything stays in memory: nothing is written to this PC
+  for (var i = 0; i < guids.length; i++) {
+    var it = items[wanted[guids[i]]];
+    if (!it) { continue; }
+    var loc = locs[it.url_location], name = guids[i].replace(/[^A-Za-z0-9-]/g, '') + '.jpg';
+    var r = await fetch(loc.scheme + '://' + loc.hosts[0] + it.url_path);
+    if (!r.ok) { console.error('skip ' + name + ': HTTP ' + r.status); continue; }
+    var data = Buffer.from(await r.arrayBuffer()), gps = parseGps(data), m = meta[guids[i]];
+    files.push({ name: name, data: data }); names.push({ u: name, d: m.d, c: m.c, p: gps ? await placeName(gps) : '' }); // u = file, d = date taken, c = caption, p = place
+  }
+  if (!names.length) { console.error('No photos could be downloaded; leaving the tablet as it is.'); process.exit(1); }
+  try { fs.writeFileSync(PLACES_FILE, JSON.stringify(places)); } catch (e) { /* cache only */ }
+  files.push({ name: 'photos.js', data: Buffer.from('window.PHOTOS = ' + JSON.stringify(names) + ';\n') });
+  files.push({ name: 'frame.html', data: fs.readFileSync(path.join(__dirname, 'worker', 'public', 'frame.html')) });
+  console.log(names.length + ' photos downloaded (in memory only)');
+  if (!push_) { return; }
+  var where = await push(zip(files));
+  console.log('Done. Photos are on the tablet in ' + where + '. It shows the new ones after its 4 AM reload (or reload the start page).');
+}
+
+if (require.main === module) {
+  main().catch(function (e) {
+    var c = e.cause; // Node's fetch hides the real reason (DNS, TLS, proxy, firewall) in e.cause
+    console.error(e.message + (c ? ' (' + (c.code || c.message) + (c.hostname ? ' ' + c.hostname : '') + ')' : ''));
+    process.exit(1);
+  });
+}
+module.exports = { hostOf: hostOf, tokenOf: tokenOf, pick: pick, zip: zip, push: push, parseGps: parseGps };

@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plane tracker</title>
+<style>html,body{margin:0;height:100%;background:#06182c;color:#9fb6cc;font:28px/1.4 sans-serif}#m{padding:40px}</style>
+</head>
+<body>
+<div id="m">Loading plane tracker&hellip;</div>
+<script src="tracker-config.js"></script>
+<script>
+// Starter page. Save it on the tablet as /sdcard/flighttracker.html. It fetches the real page from the Worker (tracker-config.js has the
+// address and key), writes it into itself, and keeps a copy for when the Wi-Fi or the Worker is down. ES5 only (Fire OS 5 WebView).
+(function () {
+  var KEY = 'trackerPage', cfg = window.TRACKER_CFG || '';
+  function say(t) { var m = document.getElementById('m'); if (m) { m.innerHTML = t; } }
+  function show(html) { document.open(); document.write(html); document.close(); }
+  function cached() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }
+  function retry(why) {
+    var c = cached();
+    if (c) { show(c); return; }
+    say(why + ' Trying again in 30 seconds.');
+    setTimeout(load, 30000);
+  }
+  function load() {
+    if (cfg.indexOf('/settings?') < 0) { say('tracker-config.js is missing or wrong. Copy it to /sdcard/ next to this page.'); return; }
+    var r = new XMLHttpRequest();
+    r.open('GET', cfg.replace('/settings?', '/tracker?'), true);
+    r.timeout = 15000;
+    r.onreadystatechange = function () {
+      if (r.readyState !== 4) { return; }
+      if (r.status === 200 && r.responseText.indexOf('<html') > -1) {
+        try { localStorage.setItem(KEY, r.responseText); } catch (e) { /* no storage: no offline copy */ }
+        show(r.responseText);
+      } else { retry('Cannot reach the Worker (' + r.status + ').'); }
+    };
+    r.send();
+  }
+  load();
+}());
+</script>
+</body>
+</html>

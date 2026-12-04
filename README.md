@@ -1,0 +1,31 @@
+# KrabbzDev-FireTablets1
+
+Two Amazon Fire wall tablets in one project: a photo frame and a plane tracker. Both go dark 9 PM to 8 AM.
+
+Start with [HANDOFF.md](HANDOFF.md) (2026-12-04): current state, open items and how the owner wants to work.
+
+## What is here
+| Folder | What it does | Imported from |
+|---|---|---|
+| `photo-frame/` | iCloud shared album slideshow, nightly sync, installer, Tablet Control, paused Cloudflare Worker | `krabbzdev/KrabbzDev-PhotoFrame` @ a0ebd75 |
+| `flight-tracker/` | Weather and live plane map kiosk. Leave it alone unless asked. | `krabbzdev/KrabbzDev-FireTabletProject1` @ d099218 |
+
+The code was copied without its earlier git history, which stays in the two original repos.
+
+## Where it runs
+| Part | Runs on |
+|---|---|
+| Photo frame page | Living Room Fire Max 11 (10.3.40.146), Fully Kiosk, from `/sdcard/photoframe` |
+| Nightly photo sync | Always-on Windows PC, `C:\PhotoFrameSync`, 3 AM |
+| Plane tracker | Office Fire HD 10 (10.3.40.150), Fully Kiosk |
+
+## How to start
+- **Photo frame:** on the always-on PC, run `INSTALL.bat` from the installer zip (see HANDOFF.md section 3 for what goes in it). By hand: `node sync.js`.
+- **Plane tracker:** see [flight-tracker/README.md](flight-tracker/README.md).
+
+## Watch out
+- Do **not** run `photo-frame/1-deploy-worker.bat`. The Cloudflare Worker is paused on purpose.
+- The folder READMEs predate this import. Where they disagree with HANDOFF.md, HANDOFF.md wins. Where they name the other repo, use the matching folder here.
+- The two plane tracker pages differ. `photo-frame/worker/public/tracker.html` has the 9 PM to 8 AM dark hours built in; `flight-tracker/flighttracker.html` does not. Per HANDOFF.md the tablet runs a cached copy with those hours, so do not push the `flight-tracker/` file to it without merging first.
+- `photo-frame/worker/test.mjs` uses a made-up album link here.
+- No secrets in this repo: no album link, tablet passwords or Worker key.

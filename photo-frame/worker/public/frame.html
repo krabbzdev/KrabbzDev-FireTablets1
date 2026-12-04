@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no">
+<title>Photo Frame</title>
+<!-- ES5 ONLY (Android 5.1 WebView): no fetch, let/const, arrows, template literals. -->
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none} /* touching the screen must not zoom or select */
+.slide{position:absolute;left:0;top:0;width:100%;height:100%;background:#000;opacity:0;-webkit-clip-path:inset(0 0 0 0);clip-path:inset(0 0 0 0);-webkit-transition:opacity 1.5s ease-in-out,-webkit-transform 1.5s ease-in-out,-webkit-clip-path 1.5s ease-in-out;transition:opacity 1.5s ease-in-out,transform 1.5s ease-in-out,clip-path 1.5s ease-in-out}
+.slide.on{opacity:1}
+.slide.top{z-index:2}
+.slide.pre{opacity:.01} /* almost invisible, but drawn, so the heavy blur is ready before the fade starts */
+/* starting pose of the new photo for each transition; it then eases to the normal position while fading in (fade has no pose, wipe uses a clip) */
+.slide.pre.t-left{-webkit-transform:translateX(-100%);transform:translateX(-100%)}
+.slide.pre.t-right{-webkit-transform:translateX(100%);transform:translateX(100%)}
+.slide.pre.t-up{-webkit-transform:translateY(100%);transform:translateY(100%)}
+.slide.pre.t-down{-webkit-transform:translateY(-100%);transform:translateY(-100%)}
+.slide.pre.t-zoomin{-webkit-transform:scale(1.35);transform:scale(1.35)}
+.slide.pre.t-zoomout{-webkit-transform:scale(.7);transform:scale(.7)}
+.slide.pre.t-spin{-webkit-transform:rotate(-25deg) scale(.4);transform:rotate(-25deg) scale(.4)}
+.slide.pre.t-wipe{-webkit-clip-path:inset(0 100% 0 0);clip-path:inset(0 100% 0 0)}
+.slide div{position:absolute;left:0;top:0;width:100%;height:100%;background:center center no-repeat}
+.slide canvas{position:absolute;left:-10%;top:-10%;width:120%;height:120%} /* tiny canvas of the photo, scaled up smoothly = blurred backdrop for the side bars */
+.fgbox img{width:100%;height:100%;object-fit:contain}
+.slide .cap{top:auto;bottom:0;height:auto;padding:70px 40px 26px;color:#fff;font:28px/1.3 sans-serif;text-shadow:0 1px 4px #000;background:-webkit-linear-gradient(top,rgba(0,0,0,0),rgba(0,0,0,.7));background:linear-gradient(to bottom,rgba(0,0,0,0),rgba(0,0,0,.7))}
+#dbg{display:none;position:fixed;left:0;top:0;z-index:9;padding:8px 12px;background:rgba(0,0,0,.75);color:#0f0;font:20px monospace;white-space:pre}
+#bmsg{display:none;position:absolute;left:0;top:0;width:100%;z-index:5;box-sizing:border-box;padding:14px 30px;background:rgba(0,0,0,.6);color:#fff;font:30px/1.3 sans-serif;text-align:center}
+#count{position:absolute;right:34px;bottom:26px;z-index:6;padding:8px 18px;border-radius:999px;background:rgba(0,0,0,.4);color:#fff;opacity:.9;font:600 34px/1 sans-serif;text-shadow:0 1px 4px #000;pointer-events:none} /* seconds until the next photo; under the dimmer, so night dimming also dims it */
+#dimmer{z-index:8;position:absolute;left:0;top:0;right:0;bottom:0;background:#000;opacity:0;pointer-events:none}
+</style>
+</head>
+<body>
+<div class="slide" id="a"><canvas class="bg" width="96" height="60"></canvas><div class="fgbox"></div><div class="cap"></div></div>
+<div class="slide" id="b"><canvas class="bg" width="96" height="60"></canvas><div class="fgbox"></div><div class="cap"></div></div>
+<div id="bmsg"></div>
+<div id="count"></div>
+<div id="dimmer"></div>
+<div id="dbg"></div>
+<!--FEED-->
+<script>
+// Served by the Worker (https): the feed address is this page's own address with /photos.json. Copy on the tablet (file://): config.js and photos.js.
+if (location.protocol === 'file:') { document.write('<script src="config.js"><\/script><script src="photos.js"><\/script>'); }
+else if (!window.FEED) { window.FEED = location.origin + '/photos.json' + location.search; }
+</script>
+<script>
+(function () {
+  var SECONDS = 30;                 // time per photo
+  var DIM_START = 20, DIM_END = 8;  // low brightness from 8 PM to 8 AM
+  var NIGHT_PCT = 10, DAY_PCT = 80;
+  var SHOW_LABEL = true;            // all of these can be changed remotely from the Worker's /admin page (see applySettings)
+
+  // window.FEED (from config.js) = Worker URL; if set, the photo list comes from it. Otherwise photos.js (adb push) is used.
+  var list = window.PHOTOS || [], order = [], pos = 0, errs = 0, front = $('a'), back = $('b');
+  function $(id) { return document.getElementById(id); }
+
+  function shuffle() {
+    var i, j, t;
+    order = [];
+    for (i = 0; i < list.length; i++) { order.push(i); }
+    for (i = order.length - 1; i > 0; i--) { j = Math.floor(Math.random() * (i + 1)); t = order[i]; order[i] = order[j]; order[j] = t; }
+    pos = 0;
+  }
+
+  // Bottom label: date taken (device time zone) and the album caption, when the feed provides them.
+  function caption(it) {
+    var M = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    var d = it.d ? new Date(it.d) : null, date = d && !isNaN(d) ? M[d.getMonth()] + ' ' + d.getDate() + ', ' + d.getFullYear() : '';
+    return [it.p, date, it.c].filter(Boolean).join(' \u00B7 '); // place, date, caption
+  }
+
+  // Show the label; the place name (from the Worker, which reads the photo's GPS) is looked up once per photo and added when it arrives.
+  function show(cap, it) {
+    var t = caption(it);
+    if (!SHOW_LABEL) { t = ''; }
+    cap.textContent = t; cap.style.display = t ? 'block' : 'none'; cap.setAttribute('data-u', it.u || '');
+    debug('b', 'label: "' + t + '"');
+    if (!window.FEED || !it.u || it.asked) { return; }
+    it.asked = true;
+    var x = new XMLHttpRequest();
+    x.open('GET', window.FEED.replace('photos.json', 'place') + '&u=' + encodeURIComponent(it.u), true);
+    x.onreadystatechange = function () {
+      if (x.readyState !== 4) { return; }
+      try { it.p = JSON.parse(x.responseText).place || ''; } catch (e) { debug('c', 'place lookup: HTTP ' + x.status + ', bad reply'); return; }
+      debug('c', 'place lookup: HTTP ' + x.status + ', place "' + it.p + '"');
+      if (it.p && cap.getAttribute('data-u') === it.u) { show(cap, it); }
+    };
+    x.send();
+  }
+
+  // Start URL ending in ?debug shows a green status box top left: sizes, feed format, label text, place lookup result.
+  var dbgParts = {}, startTime = new Date().toTimeString().slice(0, 8), errTotal = 0, okTotal = 0, lastBad = '';
+  function debug(key, text) {
+    if (location.search.indexOf('debug') < 0) { return; }
+    dbgParts[key] = text;
+    var d = $('dbg');
+    d.style.display = 'block';
+    d.textContent = [dbgParts.t, dbgParts.f, dbgParts.a, dbgParts.b, dbgParts.c].filter(Boolean).join('\n');
+  }
+
+  // Draw from the image object that is already loaded, so the photo is never downloaded a second time:
+  // the sharp photo is that same <img>; the blurred backdrop is a tiny canvas copy that CSS scales up.
+  function paint(slide, img) {
+    var c = slide.querySelector('canvas'), x = c.getContext('2d');
+    var k = Math.max(c.width / img.naturalWidth, c.height / img.naturalHeight), w = img.naturalWidth * k, h = img.naturalHeight * k;
+    x.drawImage(img, (c.width - w) / 2, (c.height - h) / 2, w, h);
+    x.fillStyle = 'rgba(0,0,0,.4)'; x.fillRect(0, 0, c.width, c.height); // dim the backdrop
+    var box = slide.querySelector('.fgbox');
+    box.innerHTML = ''; box.appendChild(img);
+  }
+
+  var TRANSITIONS = ['fade', 'left', 'right', 'up', 'down', 'zoomin', 'zoomout', 'wipe', 'spin'], lastTrans = -1;
+  function pickTransition() { // random, but never the same one twice in a row
+    var i; do { i = Math.floor(Math.random() * TRANSITIONS.length); } while (i === lastTrans);
+    lastTrans = i; return TRANSITIONS[i];
+  }
+  var nextAt = 0; // when the next photo is due (for the countdown)
+  function next() {
+    if (!list.length) { return; }
+    nextAt = new Date().getTime() + (SECONDS || 30) * 1000;
+    if (pos >= order.length) { shuffle(); }
+    var it = list[order[pos++]], src = typeof it === 'string' ? it : it.u, img = new Image(), t0 = new Date().getTime();
+    img.onload = function () { // fade only once the photo is decoded, and fade it IN over the old one (no dip to black)
+      if (img.decode) { img.decode().then(show1, show1); } else { show1(); }
+    };
+    function show1() {
+      errs = 0; okTotal++;
+      debug('t', 'page started ' + startTime + ' | now ' + new Date().toTimeString().slice(0, 8) + ' | last photo took ' + (new Date().getTime() - t0) + ' ms | shown ' + okTotal + ' | failed ' + errTotal + (lastBad ? ' (last: ' + lastBad + ')' : ''));
+      debug('a', 'photo ' + img.naturalWidth + 'x' + img.naturalHeight + ' | page ' + innerWidth + 'x' + innerHeight + ' | screen ' + screen.width + 'x' + screen.height + ' | ratio ' + devicePixelRatio + '\nfeed: ' + list.length + ' items, first is ' + typeof list[0]);
+      paint(back, img);
+      var cap = back.querySelector('.cap');
+      if (typeof it !== 'string') { show(cap, it); } else { cap.style.display = 'none'; debug('b', 'label: none (old list format, plain links)'); }
+      var tn = pickTransition();
+      back.style.webkitTransition = back.style.transition = 'none'; // set the starting pose instantly, no animation
+      back.className = 'slide pre top t-' + tn;  // 1) draw the new photo (blur included) while it is still invisible
+      void back.offsetWidth;
+      back.style.webkitTransition = back.style.transition = '';
+      setTimeout(function () {           // 2) then fade it in over the old photo, which stays fully visible underneath
+        front.className = 'slide on';
+        back.className = 'slide on top';
+        var old = front; front = back; back = old;
+        setTimeout(function () { back.className = 'slide'; }, 1700); // 3) then the old one switches off, hidden behind the new
+      }, 600);
+    }
+    // A photo that fails to load is skipped quickly; after 5 failures in a row the list is refreshed (new links), without reloading the page.
+    img.onerror = function () {
+      errTotal++; lastBad = decodeURIComponent(src.split('?')[0].split('/').pop());
+      debug('t', 'page started ' + startTime + ' | shown ' + okTotal + ' | failed ' + errTotal + ' (last: ' + lastBad + ')');
+      if (++errs >= 5) { errs = 0; if (window.FEED) { loadFeed(); return; } }
+      setTimeout(next, 300);
+    };
+    img.src = src;
+  }
+
+  var manual = null, lastOff = null; // 'off' / 'on' from the admin page's buttons; cleared when the schedule next changes
+  var lastPct = null; // brightness last sent to Fully; setting it again would wake the screensaver
+  var OFF_START = null, OFF_END = null, screenIsOff = false; // screen-off hours (Fully PLUS only); both must be set
+  function applyDim() {
+    var h = new Date().getHours(), f = window.fully;
+    var off = OFF_START != null && OFF_END != null && OFF_START !== OFF_END && (OFF_START > OFF_END ? (h >= OFF_START || h < OFF_END) : (h >= OFF_START && h < OFF_END));
+    if (off !== lastOff) { manual = null; lastOff = off; }
+    if (manual) { off = manual === 'off'; }
+    if (f && typeof f.startScreensaver === 'function') { // Fully's screensaver (set it to a black wallpaper at brightness 0): no Fire lock screen to swipe away in the morning
+      if (off && screenIsOff && typeof f.isInScreensaver === 'function' && !f.isInScreensaver()) { f.startScreensaver(); } // a touch woke it: go dark again (checked every 10 s)
+      if (off && !screenIsOff) { f.startScreensaver(); screenIsOff = true; } else if (!off && screenIsOff) { f.stopScreensaver(); screenIsOff = false; lastPct = null; }
+    }
+    var night = DIM_START > DIM_END ? (h >= DIM_START || h < DIM_END) : (h >= DIM_START && h < DIM_END);
+    var pct = night ? NIGHT_PCT : DAY_PCT;
+    if (f && typeof f.setScreenBrightness === 'function') { // Fully PLUS: real backlight
+      if (!screenIsOff && pct !== lastPct) { f.setScreenBrightness(Math.round(pct * 2.55)); lastPct = pct; } $('dimmer').style.opacity = 0;
+    } else { $('dimmer').style.opacity = 1 - pct / 100; } // otherwise a black overlay (backlight unchanged)
+  }
+
+  // Settings from the Worker's /admin page arrive with the photo list (so within 20 minutes of a change).
+  var tick;
+  function applySettings(o) {
+    o = o || {};
+    DIM_START = o.dimStart != null ? o.dimStart : 20; DIM_END = o.dimEnd != null ? o.dimEnd : 8;
+    OFF_START = o.offStart != null ? o.offStart : null; OFF_END = o.offEnd != null ? o.offEnd : null;
+    NIGHT_PCT = o.nightPct || 10; DAY_PCT = o.dayPct || 80; SHOW_LABEL = o.showLabel !== false;
+    var m = $('bmsg'); m.textContent = o.message || ''; m.style.display = o.message ? 'block' : 'none';
+    var sec = o.seconds || 30;
+    if (sec !== SECONDS || !tick) { SECONDS = sec; clearInterval(tick); tick = setInterval(next, SECONDS * 1000); }
+    applyDim();
+  }
+
+  // Reload at 4 AM so new photos and fresh photo links are picked up (the list is only read at page load).
+  var now = new Date(), r = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 4, 0, 0);
+  if (r <= now) { r.setDate(r.getDate() + 1); }
+  setTimeout(function () { location.reload(); }, r - now);
+
+  function loadFeed(quiet) { // quiet = background refresh: swap in fresh links without changing the photo on screen
+    var x = new XMLHttpRequest(), d = null;
+    // &t=... makes every request unique so no browser cache can hand back an old copy of the list
+    x.open('GET', window.FEED + '&t=' + new Date().getTime(), true);
+    debug('f', 'feed request: sent');
+    x.onreadystatechange = function () {
+      if (x.readyState !== 4) { return; }
+      try { d = JSON.parse(x.responseText); } catch (e) { d = null; }
+      if (d && d.photos && d.photos.length) {
+        debug('f', 'feed request: HTTP ' + x.status + ', ' + d.photos.length + ' photos, first is ' + typeof d.photos[0]);
+        list = d.photos; applySettings(d.settings);
+        if (quiet) { if (order.length !== list.length) { shuffle(); } } else { shuffle(); next(); }
+      } else {
+        debug('f', 'feed request: HTTP ' + x.status + ', no usable list (retrying in 1 min)');
+        setTimeout(function () { loadFeed(quiet); }, 60000); // no network yet or Worker error: try again in a minute
+      }
+    };
+    x.send();
+  }
+  if (window.FEED) { loadFeed(); } else { debug('f', 'FEED not set: using local photos only'); shuffle(); next(); }
+  // Apple's photo links expire (within about an hour), so fetch a fresh list every 20 minutes.
+  if (window.FEED) { setInterval(function () { loadFeed(true); }, 20 * 60 * 1000); }
+  if (!tick) { applySettings(location.protocol === 'file:' ? { offStart: 21, offEnd: 8 } : {}); } // copy on the tablet: dark 9 PM to 8 AM // no feed (or feed not answered yet): defaults
+  applyDim(); setInterval(applyDim, 10000);
+  function tickCount() { // seconds until the next photo
+    var left = Math.max(0, Math.ceil((nextAt - new Date().getTime()) / 1000));
+    $('count').textContent = nextAt ? left + ' s' : '';
+  }
+  tickCount(); setInterval(tickCount, 250);
+
+  // Orders from the admin page (Screen off now / Screen on now / Reload page): asked once a minute; each order runs once.
+  var cmdN = null; try { cmdN = localStorage.getItem('cmdN'); } catch (e) { /* no storage: memory only */ }
+  function pollCmd() {
+    if (!window.FEED) { return; }
+    var x = new XMLHttpRequest();
+    x.open('GET', window.FEED.replace('photos.json', 'cmd') + '&t=' + new Date().getTime(), true);
+    x.timeout = 8000;
+    x.onreadystatechange = function () {
+      if (x.readyState !== 4 || x.status !== 200) { return; }
+      var c; try { c = JSON.parse(x.responseText); } catch (e) { return; }
+      if (!c || !c.n || String(c.n) === cmdN) { return; }
+      var seen = cmdN !== null; cmdN = String(c.n);
+      try { localStorage.setItem('cmdN', cmdN); } catch (e) { /* ignore */ }
+      if (!seen) { return; } // first run on this tablet: remember the latest order without running an old one
+      var f = window.fully;
+      try {
+        if (c.a === 'screenOff') { manual = 'off'; applyDim(); } else if (c.a === 'screenOn') { manual = 'on'; applyDim(); } else if (c.a === 'reload') { location.reload(); }
+        else if (c.a === 'clearCache') { if (f && f.clearCache) { f.clearCache(); } location.reload(); }
+        else if (c.a === 'restart') { if (f && f.restartApp) { f.restartApp(); } }
+        else if (c.a === 'speak') { if (f && f.textToSpeech && c.t) { f.textToSpeech(c.t); } }
+      } catch (e) { /* no Fully PLUS: nothing happens */ }
+    };
+    x.send();
+  }
+  function checkIn() { // lets the admin page show online / last seen / battery / Wi-Fi / address
+    if (!window.FEED) { return; }
+    var f = window.fully, s = {};
+    try { if (f) { s.battery = f.getBatteryLevel(); s.wifi = f.getWifiSignalLevel(); s.ip = f.getIp4Address(); } } catch (e) { /* ignore */ }
+    var x = new XMLHttpRequest();
+    x.open('POST', window.FEED.replace('photos.json', 'status'), true);
+    x.timeout = 8000;
+    x.send(JSON.stringify(s));
+  }
+  if (window.FEED) { pollCmd(); checkIn(); setInterval(pollCmd, 3 * 60000); setInterval(checkIn, 15 * 60000); }
+}());
+</script>
+</body>
+</html>

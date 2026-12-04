@@ -1,0 +1,17 @@
+name = "photoframe"
+main = "index.js"
+workers_dev = false  # paused: the frames no longer use the Worker. Set to true (or remove) and redeploy to bring it back.
+compatibility_date = "2026-11-01"
+# Secrets (set with `npx wrangler secret put NAME`, never commit them):
+#   ALBUM = the iCloud shared album link
+#   KEY   = a long random string; the frame sends it as ?k=KEY
+
+# The photo frame page (public/frame.html), served at /frame. run_worker_first keeps the KEY check in front of it.
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = true
+
+# Remote settings storage (edited at /admin). Wrangler creates this KV namespace on the first deploy.
+[[kv_namespaces]]
+binding = "SETTINGS"

@@ -1,0 +1,9 @@
+Photo frame nightly sync - install on the always-on PC
+
+1. Unzip this folder anywhere.
+2. Double-click INSTALL.bat and click Yes on the admin prompt.
+3. Paste the album link and the Living Room Remote Admin password when asked.
+4. Wait for "All done". It syncs now, then every night at 3 AM.
+
+This PC must be on the same network as the tablets (10.3.40.x).
+Remove the old job from the first PC: powershell -Command "Unregister-ScheduledTask -TaskName PhotoFrameSync -Confirm:$false"
