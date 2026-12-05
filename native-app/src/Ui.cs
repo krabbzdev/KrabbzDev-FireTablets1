@@ -20,7 +20,7 @@ namespace FireTabletManager
         public static Color Ink { get { return Dark ? Color.FromArgb(232, 240, 251) : Color.FromArgb(13, 27, 46); } }
         public static Color Soft { get { return Dark ? Color.FromArgb(28, 49, 78) : Color.FromArgb(232, 238, 248); } }
         public static Color Line { get { return Dark ? Color.FromArgb(33, 54, 84) : Color.FromArgb(221, 229, 242); } }
-        public static Color Input { get { return Dark ? Color.FromArgb(9, 21, 37) : Color.FromArgb(250, 252, 255); } }
+        public static Color InputColor { get { return Dark ? Color.FromArgb(9, 21, 37) : Color.FromArgb(250, 252, 255); } }
         public static Color Edge { get { return Dark ? Color.FromArgb(48, 73, 108) : Color.FromArgb(205, 216, 234); } }
         public static Color Mute { get { return Dark ? Color.FromArgb(147, 166, 192) : Color.FromArgb(90, 107, 130); } }
 
@@ -154,9 +154,26 @@ namespace FireTabletManager
             return b;
         }
 
-        public static TextBox Box(int width)
+        // A rounded text field for a dialog, with room below it.
+        public static Field Input(int width) { return new Field(width) { Margin = new Padding(0, 0, 8, 8) }; }
+
+        // The name above a field.
+        public static Label Caption(string text) { var label = Label(text, false, 9f, true); label.Margin = new Padding(0, 4, 0, 5); return label; }
+
+        // A list to pick from, with roomy rows and the picked one in blue.
+        public static ListBox List(int width, int height)
         {
-            return new TextBox { Width = width, BackColor = Soft, ForeColor = Ink, BorderStyle = BorderStyle.FixedSingle, Margin = new Padding(0, 2, 6, 6) };
+            var list = new ListBox { Width = width, Height = height, BackColor = Ui.InputColor, ForeColor = Ink, BorderStyle = BorderStyle.None, IntegralHeight = false,
+                DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 30, Margin = new Padding(0, 2, 0, 8) };
+            list.DrawItem += (s, e) =>
+            {
+                bool picked = (e.State & DrawItemState.Selected) != 0;
+                using (var back = new SolidBrush(picked ? Blue : list.BackColor)) e.Graphics.FillRectangle(back, e.Bounds);
+                if (e.Index < 0 || e.Index >= list.Items.Count) return;
+                TextRenderer.DrawText(e.Graphics, Convert.ToString(list.Items[e.Index]), list.Font, new Rectangle(e.Bounds.X + 10, e.Bounds.Y, e.Bounds.Width - 16, e.Bounds.Height),
+                    picked ? Color.White : Ink, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            };
+            return list;
         }
 
         public static FlowLayoutPanel Row(params Control[] items)

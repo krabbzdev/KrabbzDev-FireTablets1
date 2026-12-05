@@ -12,13 +12,12 @@ namespace FireTabletManager
         // Returns true when the tablet was filled in and saved.
         public static bool EditTablet(IWin32Window owner, Tablet tablet, List<Tablet> all)
         {
-            using (var form = Ui.Dialog(tablet.Id == null ? "Add tablet" : "Edit tablet", 420, 380))
+            using (var form = Ui.Dialog(tablet.Id == null ? "Add tablet" : "Edit tablet", 440, 470))
             {
-                var name = Ui.Box(260); name.Text = tablet.Name ?? "";
-                var ip = Ui.Box(260); ip.Text = tablet.Ip ?? "";
-                var role = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
-                role.Items.AddRange(TabletOption.All);
-                role.SelectedIndex = TabletOption.IndexOf(tablet.Role);
+                var nameField = Ui.Input(300); var name = nameField.Box; name.Text = tablet.Name ?? "";
+                var ipField = Ui.Input(300); var ip = ipField.Box; ip.Text = tablet.Ip ?? "";
+                var role = new Select(TabletOption.All.Select(o => o.Name).ToArray(), TabletOption.IndexOf(tablet.Role), 300);
+                role.Margin = new Padding(0, 0, 0, 8);
                 var note = Ui.Label(TabletOption.All[role.SelectedIndex].Note, true);
                 note.MaximumSize = new System.Drawing.Size(380, 0);
                 role.SelectedIndexChanged += (s, e) => note.Text = TabletOption.All[role.SelectedIndex].Note;
@@ -38,7 +37,7 @@ namespace FireTabletManager
                     form.DialogResult = DialogResult.OK;
                 };
                 var body = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, Padding = new Padding(16), WrapContents = false };
-                body.Controls.AddRange(new Control[] { Ui.Label("Name"), name, Ui.Label("Address"), ip, fixedTip, Ui.Label("Tablet Options"), role, note, save });
+                body.Controls.AddRange(new Control[] { Ui.Caption("Name"), nameField, Ui.Caption("Address"), ipField, fixedTip, Ui.Caption("Tablet Options"), role, note, save });
                 form.Controls.Add(body);
                 form.AcceptButton = save;
                 return form.ShowDialog(owner) == DialogResult.OK;
@@ -49,10 +48,10 @@ namespace FireTabletManager
         public static bool Scan(IWin32Window owner, List<Tablet> tablets)
         {
             bool changed = false;
-            using (var form = Ui.Dialog("Scan for tablets", 460, 380))
+            using (var form = Ui.Dialog("Scan for tablets", 470, 430))
             {
-                var net = Ui.Box(130); net.Text = Scanner.LocalNetworks().FirstOrDefault() ?? "192.168.1";
-                var list = new ListBox { Width = 420, Height = 230, BackColor = Ui.Card, ForeColor = Ui.Ink };
+                var netField = Ui.Input(150); var net = netField.Box; net.Text = Scanner.LocalNetworks().FirstOrDefault() ?? "192.168.1";
+                var list = Ui.List(430, 240);
                 var status = Ui.Label("Finds tablets with Fully Remote Administration turned on.", true);
                 var scan = Ui.Button("Scan", null, true);
                 var add = Ui.Button("Add selected", null);
@@ -84,7 +83,7 @@ namespace FireTabletManager
                     }
                 };
                 var body = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, Padding = new Padding(16), WrapContents = false };
-                body.Controls.AddRange(new Control[] { Ui.Row(Ui.Label("Network"), net, scan), list, status, add });
+                body.Controls.AddRange(new Control[] { Ui.Caption("Network"), Ui.Row(netField, scan), list, status, add });
                 form.Controls.Add(body);
                 form.ShowDialog(owner);
             }
@@ -95,7 +94,7 @@ namespace FireTabletManager
         public static bool Setup(IWin32Window owner, List<Tablet> tablets, bool welcome)
         {
             bool added = false;
-            using (var form = Ui.Dialog(welcome ? "Welcome" : "Add a tablet", 560, 500))
+            using (var form = Ui.Dialog(welcome ? "Welcome" : "Add a tablet", 570, 560))
             {
                 var steps = new List<FlowLayoutPanel>();
                 Func<Control[], FlowLayoutPanel> page = items =>
@@ -116,9 +115,9 @@ namespace FireTabletManager
                     Ui.Row(Ui.Button("Start", () => show(1), true), Ui.Button("Not now", () => form.Close())) });
 
                 // 1: find it
-                var net = Ui.Box(110); net.Text = Scanner.LocalNetworks().FirstOrDefault() ?? "192.168.1";
-                var found = new ListBox { Width = 500, Height = 150, BackColor = Ui.Soft, ForeColor = Ui.Ink, BorderStyle = BorderStyle.None, IntegralHeight = false, Margin = new Padding(0, 4, 0, 8) };
-                var address = Ui.Box(180);
+                var netField = Ui.Input(150); var net = netField.Box; net.Text = Scanner.LocalNetworks().FirstOrDefault() ?? "192.168.1";
+                var found = Ui.List(510, 150);
+                var addressField = Ui.Input(220); var address = addressField.Box;
                 var findNote = text("Scan finds tablets with Remote Administration turned on. Or type the tablet's address yourself.");
                 var scan = Ui.Button("Scan my network", "search", null, true);
                 scan.Click += async (s, e) =>
@@ -133,11 +132,12 @@ namespace FireTabletManager
                     scan.Enabled = true;
                 };
                 found.SelectedIndexChanged += (s, e) => { var item = found.SelectedItem as string; if (item != null && !item.Contains("already added")) address.Text = item; };
-                var name = Ui.Box(260); var password = Ui.Box(260); password.UseSystemPasswordChar = true;
+                var nameField = Ui.Input(300); var name = nameField.Box;
+                var passwordField = Ui.Input(300); var password = passwordField.Box; password.UseSystemPasswordChar = true;
                 var addNote = text("");
                 page(new Control[] { Ui.Label("Find the tablet", false, 15f, true),
-                    Ui.Row(Ui.Label("Network"), net, scan), found, findNote,
-                    Ui.Row(Ui.Label("Tablet address"), address),
+                    Ui.Caption("Network"), Ui.Row(netField, scan), found, findNote,
+                    Ui.Caption("Tablet address"), addressField,
                     Ui.Row(Ui.Button("Next", () =>
                     {
                         string ip = address.Text.Trim();
@@ -184,9 +184,9 @@ namespace FireTabletManager
                     show(3);
                 };
                 page(new Control[] { Ui.Label("Name it and choose what it is", false, 15f, true),
-                    Ui.Label("Name"), name,
-                    Ui.Label("Tablet Options"), Ui.Row(kinds.ToArray()), kindNote,
-                    Ui.Label("Remote Admin password (the one you set on the tablet)"), password, addNote,
+                    Ui.Caption("Name"), nameField,
+                    Ui.Caption("Tablet Options"), Ui.Row(kinds.ToArray()), kindNote,
+                    Ui.Caption("Remote Admin password (the one you set on the tablet)"), passwordField, addNote,
                     Ui.Row(add, Ui.Button("Back", () => show(1))) });
 
                 // 3: done
@@ -202,11 +202,11 @@ namespace FireTabletManager
         // Type, search, pick one of the results. Null if the person cancels.
         public static Place PickPlace(IWin32Window owner, string title, string hint, Func<string, List<Place>> search)
         {
-            using (var form = Ui.Dialog(title, 520, 380))
+            using (var form = Ui.Dialog(title, 520, 400))
             {
                 Place picked = null;
-                var box = Ui.Box(360);
-                var results = new ListBox { Width = 470, Height = 170, BackColor = Ui.Soft, ForeColor = Ui.Ink, BorderStyle = BorderStyle.None, IntegralHeight = false, Margin = new Padding(0, 4, 0, 8) };
+                var boxField = Ui.Input(360); var box = boxField.Box;
+                var results = Ui.List(480, 190);
                 var status = Ui.Label(hint, true);
                 status.MaximumSize = new System.Drawing.Size(470, 0);
                 var find = Ui.Button("Search", "search", null, true);
@@ -233,7 +233,7 @@ namespace FireTabletManager
                 results.DoubleClick += (s, e) => { if (results.SelectedItem != null) { picked = (Place)results.SelectedItem; form.DialogResult = DialogResult.OK; } };
                 use.Click += (s, e) => { picked = (Place)results.SelectedItem; form.DialogResult = DialogResult.OK; };
                 var body = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, Padding = new Padding(18), WrapContents = false };
-                body.Controls.AddRange(new Control[] { Ui.Row(box, find), status, results, use });
+                body.Controls.AddRange(new Control[] { Ui.Row(boxField, find), status, results, use });
                 form.Controls.Add(body);
                 form.AcceptButton = find;
                 return form.ShowDialog(owner) == DialogResult.OK ? picked : null;
@@ -261,13 +261,13 @@ namespace FireTabletManager
         // A new name for a tablet, or null if the person cancels. Only the name in this app changes.
         public static string Rename(IWin32Window owner, string current)
         {
-            using (var form = Ui.Dialog("Rename tablet", 400, 170))
+            using (var form = Ui.Dialog("Rename tablet", 400, 180))
             {
-                var name = Ui.Box(340); name.Text = current; name.MaxLength = 40;
+                var nameField = Ui.Input(360); var name = nameField.Box; name.Text = current; name.MaxLength = 40;
                 var ok = Ui.Button("Save", null, true);
                 ok.Click += (s, e) => { if (name.Text.Trim().Length > 0) form.DialogResult = DialogResult.OK; };
                 var body = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, Padding = new Padding(18), WrapContents = false };
-                body.Controls.AddRange(new Control[] { Ui.Label("Name shown in this app"), name, ok });
+                body.Controls.AddRange(new Control[] { Ui.Caption("Name shown in this app"), nameField, ok });
                 form.Controls.Add(body);
                 form.AcceptButton = ok;
                 return form.ShowDialog(owner) == DialogResult.OK ? name.Text.Trim() : null;
@@ -277,10 +277,10 @@ namespace FireTabletManager
         // Asks for the tablet's Remote Admin password, tries it, and keeps it on this PC only if the tablet accepts it.
         public static bool LogIn(IWin32Window owner, Tablet tablet)
         {
-            using (var form = Ui.Dialog("Log in to " + tablet.Name, 460, 220))
+            using (var form = Ui.Dialog("Log in to " + tablet.Name, 460, 250))
             {
-                var password = Ui.Box(400); password.UseSystemPasswordChar = true;
-                var show = new CheckBox { Text = "Show it", AutoSize = true };
+                var passwordField = Ui.Input(420); var password = passwordField.Box; password.UseSystemPasswordChar = true;
+                var show = new Toggle { Text = "Show it", AutoSize = true, Margin = new Padding(0, 8, 0, 8) };
                 show.CheckedChanged += (s, e) => password.UseSystemPasswordChar = !show.Checked;
                 var status = Ui.Label("On the tablet: Fully Kiosk settings > Remote Administration.", true);
                 status.MaximumSize = new System.Drawing.Size(420, 0);
@@ -305,7 +305,7 @@ namespace FireTabletManager
                     }
                 };
                 var body = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, Padding = new Padding(18), WrapContents = false };
-                body.Controls.AddRange(new Control[] { Ui.Label("Remote Admin password"), password, show, status, ok });
+                body.Controls.AddRange(new Control[] { Ui.Caption("Remote Admin password"), passwordField, show, status, ok });
                 form.Controls.Add(body);
                 form.AcceptButton = ok;
                 return form.ShowDialog(owner) == DialogResult.OK;
@@ -315,10 +315,10 @@ namespace FireTabletManager
         // The saved link is never shown again: pasting a new one replaces it.
         public static bool AlbumLink(IWin32Window owner)
         {
-            using (var form = Ui.Dialog("iCloud shared album", 520, 230))
+            using (var form = Ui.Dialog("iCloud shared album", 520, 260))
             {
-                var link = Ui.Box(480); link.UseSystemPasswordChar = true;
-                var show = new CheckBox { Text = "Show what I pasted", AutoSize = true };
+                var linkField = Ui.Input(480); var link = linkField.Box; link.UseSystemPasswordChar = true;
+                var show = new Toggle { Text = "Show what I pasted", AutoSize = true, Margin = new Padding(0, 8, 0, 10) };
                 show.CheckedChanged += (s, e) => link.UseSystemPasswordChar = !show.Checked;
                 var save = Ui.Button("Save", null, true);
                 save.Click += (s, e) =>
@@ -329,7 +329,7 @@ namespace FireTabletManager
                 };
                 var body = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, Padding = new Padding(16), WrapContents = false };
                 body.Controls.AddRange(new Control[] { Ui.Label((Sync.HasAlbum ? "A link is saved. Paste a new one to replace it." : "Paste the shared album link.") + " It stays on this PC."),
-                    Ui.Label("The iCloud photo frame needs this app on a Windows PC to do the sync.", true), link, show, save });
+                    Ui.Label("The iCloud photo frame needs this app on a Windows PC to do the sync.", true), linkField, show, save });
                 form.Controls.Add(body);
                 form.AcceptButton = save;
                 return form.ShowDialog(owner) == DialogResult.OK;

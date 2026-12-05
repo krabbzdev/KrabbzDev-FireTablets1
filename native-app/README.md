@@ -18,7 +18,7 @@ A tray app for the Fire tablets, built like BusyLightz: C#, no installs needed t
 
 ## Layout
 One window with a sidebar: **Overview** (a tile per tablet and the sync state), a page per tablet, and **Settings** (General, Screens, About).
-- Settings are grouped in sections, one choice to a row. The building blocks are in `src/Controls.cs`.
+- Settings and pop-up windows share one look: sections, one choice to a row. Admin has two tabs, Controls and All settings. The building blocks are in `src/Controls.cs`.
 - Each tablet's page and its Overview tile show battery, screen and free storage (from Fully Kiosk).
 - A photo frame's page holds the photo sync (with a progress bar), the sync schedule and the slideshow options: seconds per photo, and switches for descriptions, the countdown timer and transitions.
 - A tracker's page holds **Update this tablet**.

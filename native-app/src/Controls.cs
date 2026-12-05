@@ -104,7 +104,7 @@ namespace FireTabletManager
         {
             Size = new Size(width, 32); Margin = new Padding(0, 0, 8, 0);
             DoubleBuffered = true; ResizeRedraw = true;
-            Box = new TextBox { BorderStyle = BorderStyle.None, BackColor = Ui.Input, ForeColor = Ui.Ink, Font = new Font("Segoe UI", 9.75f) };
+            Box = new TextBox { BorderStyle = BorderStyle.None, BackColor = Ui.InputColor, ForeColor = Ui.Ink, Font = new Font("Segoe UI", 9.75f) };
             Box.Width = width - 22;
             Controls.Add(Box);
             Box.Location = new Point(11, Math.Max(2, (Height - Box.PreferredHeight) / 2));
@@ -121,7 +121,7 @@ namespace FireTabletManager
             g.Clear(Parent != null ? Parent.BackColor : Ui.Card);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             using (var path = Ui.Rounded(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), 8))
-            using (var fill = new SolidBrush(Ui.Input))
+            using (var fill = new SolidBrush(Ui.InputColor))
             using (var pen = new Pen(Box.Focused ? Ui.Blue : Ui.Edge, Box.Focused ? 1.8f : 1f)) { g.FillPath(fill, path); g.DrawPath(pen, path); }
         }
     }
@@ -191,7 +191,7 @@ namespace FireTabletManager
             g.Clear(Parent != null ? Parent.BackColor : Ui.Card);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             using (var path = Ui.Rounded(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), 8))
-            using (var fill = new SolidBrush(Ui.Input))
+            using (var fill = new SolidBrush(Ui.InputColor))
             using (var pen = new Pen(Focused && ShowFocusCues ? Ui.Blue : over ? Ui.Sky : Ui.Edge)) { g.FillPath(fill, path); g.DrawPath(pen, path); }
             TextRenderer.DrawText(g, Text, Font, new Rectangle(9, 0, Width - 34, Height), Ui.Ink, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
             float x = Width - 19, y = Height / 2f - 2;
