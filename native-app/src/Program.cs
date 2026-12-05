@@ -27,6 +27,7 @@ namespace FireTabletManager
                 Ui.Appearance(settings.Appearance);
                 // An update puts the "start with Windows" entry back; take it out again if it was switched off.
                 if (settings.NoStartWithWindows) MainForm.SetStartWithWindows(false);
+                ToolStripManager.Renderer = new MenuLook();
                 var form = new MainForm(args.Contains("--tray") && !(settings.OpenAtSignIn && !args.Contains("--updated")));
                 ThreadPool.RegisterWaitForSingleObject(show, (s, timedOut) => form.BeginInvoke(new Action(form.Reveal)), null, -1, false);
                 Application.Run(form);

@@ -40,6 +40,10 @@ static class CoreTests
         Check(Fully.NeedsLogin("Tablet says: Please login") && !Fully.NeedsLogin("The tablet did not answer."), "login needed");
         var info = new Dictionary<string, object> { { "batteryLevel", 88 }, { "isPlugged", true }, { "isInScreensaver", true } };
         Check(Fully.Describe(info) == "Battery 88%, charging  |  screen dark", "device summary");
+        double free, total;
+        var room = new Dictionary<string, object> { { "internalStorageFreeSpace", 13207024435L }, { "internalStorageTotalSpace", 27917287424L } };
+        Check(Fully.Storage(room, out free, out total) && Fully.Gigabytes(free) == "12.3 GB" && Fully.Gigabytes(total) == "26 GB", "free space");
+        Check(!Fully.Storage(info, out free, out total) && Fully.Gigabytes(524288000) == "500 MB", "no storage reported");
 
         Check(Album.IsValid("https://www.icloud.com/sharedalbum/#B0FAKEFAKEFAKE") && !Album.IsValid("https://example.com/#B0FAKEFAKEFAKE") && !Album.IsValid("hello"), "album link check");
         Check(Album.IsValid("https://www.icloud.com/sharedalbum/#D2FAKEfake-FAKE_fake0123456789"), "long album link");

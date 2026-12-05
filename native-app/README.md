@@ -16,8 +16,10 @@ A tray app for the Fire tablets, built like BusyLightz: C#, no installs needed t
 - Tray icon: a tablet on fire, with a dot when something needs attention. Right-click menu: each tablet with its state, Sync now, all screens dark or wake, Settings, Update now, What's new, Send feedback, version.
 - Buy me a coffee: https://buymeacoffee.com/krabbzdev
 
-## Layout (1.0.7)
+## Layout
 One window with a sidebar: **Overview** (a tile per tablet and the sync state), a page per tablet, and **Settings** (General, Screens, About).
+- Settings are grouped in sections, one choice to a row. The building blocks are in `src/Controls.cs`.
+- Each tablet's page and its Overview tile show battery, screen and free storage (from Fully Kiosk).
 - A photo frame's page holds the photo sync (with a progress bar), the sync schedule and the slideshow options: seconds per photo, and switches for descriptions, the countdown timer and transitions.
 - A tracker's page holds **Update this tablet**.
 - **Update this tablet** and **Save and send to tablets** put the page and settings on the tablets and reload them in seconds, without a full photo sync. **Sync now** also reloads the photo frames when it finishes.

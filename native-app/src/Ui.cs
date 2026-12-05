@@ -20,6 +20,8 @@ namespace FireTabletManager
         public static Color Ink { get { return Dark ? Color.FromArgb(232, 240, 251) : Color.FromArgb(13, 27, 46); } }
         public static Color Soft { get { return Dark ? Color.FromArgb(28, 49, 78) : Color.FromArgb(232, 238, 248); } }
         public static Color Line { get { return Dark ? Color.FromArgb(33, 54, 84) : Color.FromArgb(221, 229, 242); } }
+        public static Color Input { get { return Dark ? Color.FromArgb(9, 21, 37) : Color.FromArgb(250, 252, 255); } }
+        public static Color Edge { get { return Dark ? Color.FromArgb(48, 73, 108) : Color.FromArgb(205, 216, 234); } }
         public static Color Mute { get { return Dark ? Color.FromArgb(147, 166, 192) : Color.FromArgb(90, 107, 130); } }
 
         static bool ReadDark()
@@ -94,7 +96,7 @@ namespace FireTabletManager
 
         public static Button Button(string text, Action click, bool primary = false)
         {
-            var b = new RoundButton { Text = text, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(7, 5, 7, 5), Margin = new Padding(0, 0, 6, 8), Cursor = Cursors.Hand };
+            var b = new RoundButton { Text = text, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(7, 5, 7, 5), MinimumSize = new Size(0, 32), Margin = new Padding(0, 0, 6, 8), Cursor = Cursors.Hand };
             b.BackColor = primary ? Blue : Soft;
             b.ForeColor = primary ? Color.White : Ink;
             if (click != null) b.Click += (s, e) => click();
@@ -148,7 +150,7 @@ namespace FireTabletManager
         public static RoundButton Nav(string text, Bitmap glyph, Action click)
         {
             var b = (RoundButton)Button(text, click);
-            b.Glyph = glyph; b.AutoSize = false; b.Size = new Size(184, 36); b.TextAlign = ContentAlignment.MiddleLeft; b.Margin = new Padding(0, 0, 0, 4);
+            b.Glyph = glyph; b.AutoSize = false; b.MinimumSize = Size.Empty; b.Size = new Size(184, 36); b.TextAlign = ContentAlignment.MiddleLeft; b.Margin = new Padding(0, 0, 0, 4);
             return b;
         }
 
@@ -169,6 +171,36 @@ namespace FireTabletManager
             var stack = new CardPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Card, Padding = new Padding(18, 16, 18, 14), Margin = new Padding(0, 0, 0, 14), MinimumSize = new Size(700, 0) };
             stack.Controls.AddRange(items);
             return stack;
+        }
+
+        // A card with a heading, an optional line under it, then its rows. The first row has no line above it.
+        public static FlowLayoutPanel Section(string title, string summary, params Control[] items)
+        {
+            var heading = new Label { Text = title, AutoSize = true, Font = new Font("Segoe UI", 11.5f, FontStyle.Bold), ForeColor = Ink, Margin = new Padding(0, 0, 0, 2), UseMnemonic = false };
+            var all = new System.Collections.Generic.List<Control> { heading };
+            if (!string.IsNullOrEmpty(summary))
+                all.Add(new Label { Text = summary, AutoSize = true, MaximumSize = new Size(660, 0), Font = new Font("Segoe UI", 8.75f), ForeColor = Mute, Margin = new Padding(0, 0, 0, 6), UseMnemonic = false });
+            if (items.Length > 0 && items[0] is SettingRow) ((SettingRow)items[0]).Divider = false;
+            all.AddRange(items);
+            return Stack(all.ToArray());
+        }
+
+        // Buttons and fields side by side, as the control of a row.
+        public static FlowLayoutPanel Group(params Control[] items)
+        {
+            var group = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = new Padding(0) };
+            for (int i = 0; i < items.Length; i++) items[i].Margin = new Padding(0, 0, i == items.Length - 1 ? 0 : 8, 0);
+            group.Controls.AddRange(items);
+            return group;
+        }
+
+        // The buttons along the bottom of a section.
+        public static FlowLayoutPanel Footer(params Control[] items)
+        {
+            var row = Row(items);
+            row.MaximumSize = new Size(660, 0);
+            row.Margin = new Padding(0, 8, 0, 0);
+            return row;
         }
 
         public static bool Confirm(IWin32Window owner, string question)
@@ -334,6 +366,7 @@ namespace FireTabletManager
     {
         string caption = "", value = ""; int level = -1; Color tint = Ui.Blue;
         public StatTile(string caption, int width) { this.caption = caption; Size = new Size(width, 62); Margin = new Padding(0, 0, 10, 10); SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true); }
+        public string Caption { set { caption = value; Invalidate(); } }
         public void Set(string value, int level = -1, Color? tint = null) { this.value = value; this.level = level; this.tint = tint ?? Ui.Blue; Invalidate(); }
         protected override void OnPaint(PaintEventArgs e)
         {

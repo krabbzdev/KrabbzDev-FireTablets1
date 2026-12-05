@@ -14,7 +14,7 @@ namespace FireTabletManager
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         const string RunName = "FireTabletManager";
 
-        class CardView { public Tablet Tablet; public Label Kind; public Label Head; public Label Detail; public Label Message; public PictureBox Shot; public Button LogIn; public ToolStripMenuItem TrayItem; public bool Busy; public FlowLayoutPanel Page; public RoundButton Tab; public Label TileHead, TileDetail; public bool Previewing; public FlowLayoutPanel Stats; public StatTile Battery, Screen, Showing; }
+        class CardView { public Tablet Tablet; public Label Kind; public Label Head; public Label Detail; public Label Message; public PictureBox Shot; public Button LogIn; public ToolStripMenuItem TrayItem; public bool Busy; public FlowLayoutPanel Page; public RoundButton Tab; public Label TileHead, TileDetail; public bool Previewing; public FlowLayoutPanel Stats, TileStats; public StatTile Battery, Screen, Space, Showing, TileBattery, TileScreen, TileSpace; }
 
         readonly NotifyIcon tray = new NotifyIcon();
         readonly List<CardView> cards = new List<CardView>();
@@ -22,7 +22,7 @@ namespace FireTabletManager
         readonly Label syncOverview, syncStep, syncStepMini, pageTitle;
         readonly Bar syncBar = new Bar(), syncBarMini = new Bar();
         readonly RoundButton settingsTab;
-        readonly SettingsForm settingsForm;
+        readonly SettingsPages settingsForm;
         readonly FlowLayoutPanel frameOptions;
         readonly Button rename, showLog;
         FlowLayoutPanel overviewPage;
@@ -62,7 +62,7 @@ namespace FireTabletManager
             showLog = Ui.Button("Show details", null);
             showLog.Click += (s, e) => { log.Visible = !log.Visible; showLog.Text = log.Visible ? "Hide details" : "Show details"; };
             syncOverview = Ui.Chip("Checking...");
-            syncCard = Ui.Stack(Ui.Label("PHOTO SYNC ON THIS PC", true, 8f, true), syncHead, syncBar, syncStep, syncDetail, syncSetup,
+            syncCard = Ui.Section("Photo sync on this PC", null, syncHead, syncBar, syncStep, syncDetail, syncSetup,
                 Ui.Row(syncNow, Ui.Button("iCloud album link", SetAlbum), showLog,
                     Ui.Menu("More \u25BE", Ui.Item("Check again", async () => await CheckSync()), Ui.Item("Full sync (send every photo again)", FullSync), Ui.Item("Set up nightly sync", SetUpNightly), 
                         Ui.Item("Turn off nightly sync", RemoveNightly), Ui.Item("Install Node.js", InstallNode))),
@@ -73,7 +73,7 @@ namespace FireTabletManager
             tabStrip = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(14, 16, 14, 0), BackColor = Ui.Card };
             var sideBottom = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(14, 0, 14, 10), BackColor = Ui.Card };
             settingsTab = Ui.Nav("Settings", Art.Glyph("gear", Ui.Ink), () => ShowTab("settings"));
-            var coffee = Ui.Nav("Buy me a coffee", Art.Glyph("coffee", Color.Black), () => SettingsForm.Open(Updater.CoffeeUrl));
+            var coffee = Ui.Nav("Buy me a coffee", Art.Glyph("coffee", Color.Black), () => SettingsPages.Open(Updater.CoffeeUrl));
             coffee.BackColor = Color.FromArgb(255, 221, 0); coffee.ForeColor = Color.Black;
             sideBottom.Controls.AddRange(new Control[] { settingsTab, Ui.Nav("Update now", Art.Glyph("update", Ui.Ink), () => CheckForUpdate(true)), coffee,
                 Ui.Label("Version " + Application.ProductVersion, true, 8f) });
@@ -88,26 +88,24 @@ namespace FireTabletManager
             titleRow.Controls.AddRange(new Control[] { pageTitle, rename });
             pageHost = Column();
 
-            settingsForm = new SettingsForm(settings, tablets);
+            settingsForm = new SettingsPages(settings, tablets, this);
             settingsForm.SendFrames = () => SendPages(tablets.Where(t => t.Role == "photos").ToList());
             settingsForm.SendAll = () => SendPages(tablets.Where(t => t.Role == "photos" || t.Role == "tracker").ToList());
-            settingsForm.TakePage(3); // Flight Tracker: its buttons are on each tracker's own page
-            frameOptions = Ui.Stack(Ui.Label("PHOTO FRAME OPTIONS", true, 8f, true), settingsForm.TakePage(2));
-            settingsForm.Embed();
             settingsForm.UpdateNow = () => CheckForUpdate(true);
-            settingsForm.AlbumLink = SetAlbum;
             settingsForm.PhotoSettingsSaved = () => TryWriteSyncFiles();
             settingsForm.ScheduleSaved = ScheduleSaved;
             settingsForm.Restart = () => { exiting = true; Updater.Relaunch(); Close(); };
+            frameOptions = settingsForm.PhotoFrame();
             settingsTabs = Ui.Row();
             settingsTabs.Margin = new Padding(0, 0, 0, 6);
-            var names = settingsForm.PageTitles;
-            for (int i = 0; i < names.Length; i++) { int index = i; settingsTabs.Controls.Add(Ui.Button(names[i], () => ShowSettingsPage(index))); }
             settingsPage = Column();
-            var settingsCard = Ui.Stack(settingsForm);
-            settingsForm.BackColor = Ui.Card;
-            settingsPage.Controls.AddRange(new Control[] { settingsTabs, settingsCard });
-            settingsForm.Show();
+            settingsPage.Controls.Add(settingsTabs);
+            for (int i = 0; i < settingsForm.Titles.Length; i++)
+            {
+                int index = i;
+                settingsTabs.Controls.Add(Ui.Button(settingsForm.Titles[i], () => ShowSettingsPage(index)));
+                settingsPage.Controls.Add(settingsForm.Pages[i]);
+            }
             ShowSettingsPage(0);
 
             var body = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(22, 18, 18, 16) };
@@ -127,10 +125,10 @@ namespace FireTabletManager
                 new ToolStripSeparator(),
                 new ToolStripMenuItem("Settings...", null, (s, e) => OpenSettings()),
                 new ToolStripMenuItem("Update now", null, (s, e) => CheckForUpdate(true)),
-                new ToolStripMenuItem("Help", null, (s, e) => SettingsForm.Open(Updater.ProjectPage + "#readme")),
-                new ToolStripMenuItem("What's new", null, (s, e) => SettingsForm.Open(Updater.ProjectPage + "/releases")),
-                new ToolStripMenuItem("Send feedback", null, (s, e) => SettingsForm.Open(Updater.ProjectPage + "/issues/new")),
-                new ToolStripMenuItem("Buy me a coffee", Art.Glyph("coffee", Color.FromArgb(200, 150, 0)), (s, e) => SettingsForm.Open(Updater.CoffeeUrl)),
+                new ToolStripMenuItem("Help", null, (s, e) => SettingsPages.Open(Updater.ProjectPage + "#readme")),
+                new ToolStripMenuItem("What's new", null, (s, e) => SettingsPages.Open(Updater.ProjectPage + "/releases")),
+                new ToolStripMenuItem("Send feedback", null, (s, e) => SettingsPages.Open(Updater.ProjectPage + "/issues/new")),
+                new ToolStripMenuItem("Buy me a coffee", Art.Glyph("coffee", Color.FromArgb(200, 150, 0)), (s, e) => SettingsPages.Open(Updater.CoffeeUrl)),
                 new ToolStripSeparator(),
                 new ToolStripMenuItem("Exit", null, (s, e) => { exiting = true; Close(); }),
                 new ToolStripSeparator(), trayVersion });
@@ -318,18 +316,18 @@ namespace FireTabletManager
             var tiles = new FlowLayoutPanel { AutoSize = true, MinimumSize = new Size(720, 0), MaximumSize = new Size(720, 0), WrapContents = true, Margin = new Padding(0) };
             foreach (var t in tablets)
             {
-                var card = new CardView { Tablet = t, Head = Ui.Chip("Checking..."), Detail = Ui.Label("", true), Message = Ui.Label("", true),
+                var card = new CardView { Tablet = t, Head = Ui.Chip("Checking..."), Detail = Ui.Label("", true), Message = new Note(),
                     Shot = new PictureBox { Width = 284, Height = 178, SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.Black, Margin = new Padding(0) } };
                 card.LogIn = Ui.Button("Log in", "key", () => { if (Dialogs.LogIn(this, card.Tablet)) RefreshTablets(); }, true);
                 card.LogIn.Visible = false;
                 var buttons = Ui.Row(card.LogIn,
                     Command(card, "Screen dark", "moon", "startScreensaver"), Command(card, "Wake", "sun", "stopScreensaver"), Command(card, "Reload page", "reload", "loadStartUrl"),
-                    Ui.Button("Refresh preview", "camera", async () => await Screenshot(card)),
+                    Ui.Button("Refresh", "camera", async () => await Screenshot(card)),
                     Ui.Button("Admin", "gear", () => { using (var f = new AdminForm(card.Tablet)) f.ShowDialog(this); RefreshTablets(); }),
                     Ui.Menu("More \u25BE",
                         Ui.Item("Log in (password)", () => { if (Dialogs.LogIn(this, card.Tablet)) RefreshTablets(); }),
-                        Ui.Item("Open the tablet's own admin page", () => SettingsForm.Open("http://" + card.Tablet.Ip + ":2323/")),
-                        Ui.Item("Screen hours", () => OpenSettings(SettingsForm.ScreensPage)),
+                        Ui.Item("Open the tablet's own admin page", () => SettingsPages.Open("http://" + card.Tablet.Ip + ":2323/")),
+                        Ui.Item("Screen hours", () => OpenSettings(SettingsPages.ScreensPage)),
                         Ui.Item("Restart kiosk", async () => await SendCommand(card, "Restart kiosk", "restartApp")),
                         Ui.Item("Rename", RenameShown),
                         Ui.Item("Edit", () => { if (Dialogs.EditTablet(this, card.Tablet, tablets)) TabletsChanged(); }),
@@ -339,13 +337,14 @@ namespace FireTabletManager
                 var titles = Column();
                 titles.Controls.AddRange(new Control[] { card.Kind, card.Head });
                 card.Page = Column();
-                card.Battery = new StatTile("Battery", 165); card.Screen = new StatTile("Screen", 165); card.Showing = new StatTile("Showing", 340);
-                card.Battery.Set("\u2013"); card.Screen.Set("\u2013"); card.Showing.Set("\u2013");
-                card.Stats = Ui.Row(card.Battery, card.Screen, card.Showing);
+                card.Battery = new StatTile("Battery", 158); card.Screen = new StatTile("Screen", 158); card.Space = new StatTile("Free space", 158); card.Showing = new StatTile("Showing", 160);
+                card.Battery.Set("\u2013"); card.Screen.Set("\u2013"); card.Space.Set("\u2013"); card.Showing.Set("\u2013");
+                card.Stats = Ui.Group(card.Battery, card.Screen, card.Space, card.Showing);
+                foreach (Control stat in card.Stats.Controls) stat.Margin = new Padding(0, 0, 10, 10);
+                card.Showing.Margin = new Padding(0, 0, 0, 10);
                 card.Stats.Margin = new Padding(0, 4, 0, 2);
-                card.Stats.MaximumSize = new Size(352, 0);
-                card.Kind.MaximumSize = new Size(280, 0);
-                card.Detail.MaximumSize = new Size(350, 0);
+                card.Kind.MaximumSize = new Size(274, 0);
+                card.Detail.MaximumSize = new Size(340, 0);
                 // What the tablet is showing, in a tablet-shaped frame. Refreshed while this page is open.
                 var bezel = new Bezel { Size = new Size(308, 202), Margin = new Padding(10, 0, 0, 8) };
                 card.Shot.Location = new Point(12, 12);
@@ -353,12 +352,14 @@ namespace FireTabletManager
                 card.Shot.Cursor = Cursors.Hand;
                 card.Shot.Click += (s, e) => { if (card.Shot.Image != null) Dialogs.BigPicture(this, card.Shot.Image, card.Tablet.Name); };
                 var left = Column();
-                left.MinimumSize = new Size(352, 0);
-                left.Controls.AddRange(new Control[] { Ui.Row(badge, titles), card.Stats, card.Detail });
+                left.MinimumSize = new Size(344, 0);
+                var heading = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0) };
+                heading.Controls.AddRange(new Control[] { badge, titles });
+                left.Controls.AddRange(new Control[] { heading, card.Detail });
                 var top = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0) };
                 top.Controls.AddRange(new Control[] { left, bezel });
                 card.Detail.Visible = false;
-                card.Page.Controls.Add(Ui.Stack(top, buttons, card.Message));
+                card.Page.Controls.Add(Ui.Stack(top, card.Stats, buttons, card.Message));
                 if (t.Role == "tracker") card.Page.Controls.Add(TrackerCard(t));
                 pageHost.Controls.Add(card.Page);
 
@@ -378,9 +379,14 @@ namespace FireTabletManager
                 var tileBadge = new PictureBox { Image = Art.Badge(t.Role), Size = new Size(48, 48), Margin = new Padding(0, 0, 12, 8) };
                 var tileTop = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0) };
                 tileTop.Controls.AddRange(new Control[] { tileBadge, tileTitles });
+                card.TileBattery = new StatTile("Battery", 92); card.TileScreen = new StatTile("Screen", 80); card.TileSpace = new StatTile("Free space", 112);
+                foreach (var stat in new[] { card.TileBattery, card.TileScreen, card.TileSpace }) { stat.Margin = new Padding(0, 0, 8, 8); stat.Set("\u2013"); }
+                card.TileStats = Ui.Group(card.TileBattery, card.TileScreen, card.TileSpace);
+                foreach (Control stat in card.TileStats.Controls) stat.Margin = new Padding(0, 0, 8, 8);
+                card.TileDetail.Visible = false;
                 var tile = new CardPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Ui.Card, Padding = new Padding(18, 16, 14, 12),
                     Margin = new Padding(0, 0, 14, 14), MinimumSize = new Size(343, 0), MaximumSize = new Size(343, 0) };
-                tile.Controls.AddRange(new Control[] { tileTop, card.TileHead, card.TileDetail, Ui.Button("Open", () => ShowTab(id), true) });
+                tile.Controls.AddRange(new Control[] { tileTop, card.TileHead, card.TileStats, card.TileDetail, Ui.Button("Open", () => ShowTab(id), true) });
                 tiles.Controls.Add(tile);
                 cards.Add(card);
             }
@@ -393,7 +399,7 @@ namespace FireTabletManager
             overviewPage = Column();
             if (tablets.Count == 0) overviewPage.Controls.Add(Ui.Stack(Ui.Label("No tablets yet", false, 12f, true), Ui.Label("Add your first tablet to get started.", true), Ui.Button("Set up a tablet", "plus", () => { if (Dialogs.Setup(this, tablets, true)) TabletsChanged(); }, true)));
             overviewPage.Controls.Add(tiles);
-            if (firstFrame != null) overviewPage.Controls.Add(Ui.Stack(Ui.Label("PHOTO SYNC", true, 8f, true), syncOverview, syncBarMini, syncStepMini, Ui.Row(syncRow.ToArray())));
+            if (firstFrame != null) overviewPage.Controls.Add(Ui.Section("Photo sync", null, syncOverview, syncBarMini, syncStepMini, Ui.Row(syncRow.ToArray())));
             else { overviewPage.Controls.Add(syncCard); overviewPage.Controls.Add(frameOptions); } // no photo frame tab to hold them
             pageHost.Controls.Add(overviewPage);
             pageHost.Controls.Add(settingsPage);
@@ -429,8 +435,11 @@ namespace FireTabletManager
 
         void ShowSettingsPage(int index)
         {
-            settingsForm.ShowPage(index);
-            for (int i = 0; i < settingsTabs.Controls.Count; i++) Mark((RoundButton)settingsTabs.Controls[i], i == index);
+            for (int i = 0; i < settingsForm.Pages.Length; i++)
+            {
+                settingsForm.Pages[i].Visible = i == index;
+                Mark((RoundButton)settingsTabs.Controls[i], i == index);
+            }
         }
 
         async Task<string> ScheduleSaved()
@@ -453,8 +462,7 @@ namespace FireTabletManager
         // On a tracker's tab: put this app's tracker page, with the screen hours, on that tablet.
         Control TrackerCard(Tablet t)
         {
-            var result = Ui.Label("", true);
-            result.MaximumSize = new Size(660, 0);
+            var result = new Note();
             // A change on this page goes to the tablet by itself a moment later, so there is no second button to remember.
             Action<string> say = text => result.Text = text;
             var later = new Timer { Interval = 1500 };
@@ -479,34 +487,25 @@ namespace FireTabletManager
                 try { result.Text = await SendPages(new List<Tablet> { t }); }
                 catch (Exception e) { result.Text = e.Message; }
                 send.Enabled = true;
-            });
-            var feeds = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 330, FlatStyle = FlatStyle.Flat, BackColor = Ui.Soft, ForeColor = Ui.Ink, Margin = new Padding(0, 0, 8, 8) };
-            feeds.Items.AddRange(new object[] { "My own ADS-B receiver, such as a Raspberry Pi (fastest)", "FlyItaly ADSB (free key, every 10 seconds)", "adsb.fi: no receiver or key needed (every 10 seconds)", "OpenSky (no key, every 4 minutes)" });
-            feeds.SelectedIndex = Math.Max(0, Array.IndexOf(AppSettings.AdsbSources, settings.AdsbSource ?? ""));
-            feeds.SelectedIndexChanged += (s, e) => { settings.AdsbSource = AppSettings.AdsbSources[feeds.SelectedIndex]; try { settings.Save(); } catch (Exception) { } updateSoon(); };
-            var note = Ui.Label("Changes on this page go to the tablet by themselves a moment after you make them. Update this tablet sends everything again. Needs Node.js on this PC. No receiver of your own? Choose adsb.fi: it needs nothing else. If My own receiver is chosen but no receiver address is saved, adsb.fi is used until one is. The online choices are new and not yet proven on a tablet; FlyItaly also needs its key in tracker-adsb.js on the tablet.", true);
-            note.MaximumSize = new Size(660, 0);
-            // Where: the weather town, the map address and the receiver.
+            }, true);
             var inv = System.Globalization.CultureInfo.InvariantCulture;
-            var weatherIs = Ui.Label("", false, 10f, true); var mapIs = Ui.Label("", false, 10f, true);
-            weatherIs.MaximumSize = mapIs.MaximumSize = new Size(430, 0);
-            var whereNote = Ui.Label("", true);
-            whereNote.MaximumSize = new Size(660, 0);
+            var whereNote = new Note();
+            SettingRow weatherRow = null, mapRow = null;
             Action showWhere = () =>
             {
-                weatherIs.Text = settings.WeatherLat == null ? "Tampa, FL (the starting place)" : settings.TrackerPlace;
-                mapIs.Text = settings.MapLat == null ? (settings.WeatherLat == null ? "The City of Tampa (the starting place)" : "Same as the weather town") : (string.IsNullOrEmpty(settings.MapLabel) ? settings.MapLat.Value.ToString(inv) + ", " + settings.MapLon.Value.ToString(inv) : settings.MapLabel);
+                if (weatherRow == null) return;
+                weatherRow.Detail = settings.WeatherLat == null ? "Tampa, FL (the starting place)" : settings.TrackerPlace;
+                mapRow.Detail = settings.MapLat == null ? (settings.WeatherLat == null ? "The City of Tampa (the starting place)" : "Same as the weather town") : (string.IsNullOrEmpty(settings.MapLabel) ? settings.MapLat.Value.ToString(inv) + ", " + settings.MapLon.Value.ToString(inv) : settings.MapLabel);
             };
             Action savedWhere = () => { settings.Clean(); try { settings.Save(); updateSoon(); } catch (Exception e) { whereNote.Text = "Could not save: " + e.Message; } showWhere(); };
-            showWhere();
-            var findTown = Ui.Button("Search city or town", "search", () =>
+            var findTown = Ui.Button("Change", "search", () =>
             {
                 var found = Dialogs.PickPlace(this, "Weather: find your city or town", "Type a city or town, like Tampa", Places.Cities);
                 if (found == null) return;
                 settings.TrackerPlace = found.Name; settings.WeatherLat = found.Lat; settings.WeatherLon = found.Lon; settings.TrackerTz = found.Tz;
                 savedWhere();
             });
-            var findAddress = Ui.Button("Search address", "search", () =>
+            var findAddress = Ui.Button("Change", "search", () =>
             {
                 var found = Dialogs.PickPlace(this, "Map: find the address to centre on", "Type an address, like 100 Main St, Tampa FL", Places.Addresses);
                 if (found == null) return;
@@ -514,8 +513,9 @@ namespace FireTabletManager
                 savedWhere();
             });
             var sameAsTown = Ui.Button("Use the weather town", () => { settings.MapLabel = ""; settings.MapLat = settings.MapLon = null; savedWhere(); });
-            var pi = Ui.Box(180); pi.Text = settings.PiAddress ?? "";
-            var savePi = Ui.Button("Save", () => { settings.PiAddress = pi.Text.Trim(); savedWhere(); pi.Text = settings.PiAddress; });
+            var address = new Field(220);
+            var pi = address.Box; pi.Text = settings.PiAddress ?? ""; pi.AccessibleName = "ADS-B receiver address";
+            var savePi = Ui.Button("Save", () => { settings.PiAddress = pi.Text.Trim(); savedWhere(); pi.Text = settings.PiAddress; }, true);
             Button findPi = null;
             findPi = Ui.Button("Search my network", "search", async () =>
             {
@@ -537,33 +537,25 @@ namespace FireTabletManager
                 catch (Exception e) { whereNote.Text = "The search did not work: " + e.Message; }
                 findPi.Enabled = true;
             });
-            var mapHint = Ui.Label("The map is centred on this address, and 'overhead' is measured from it. The address you search is sent to OpenStreetMap to look it up, then kept on this PC and the tablet.", true);
-            mapHint.MaximumSize = new Size(660, 0);
-            var whereCard = Ui.Stack(Ui.Label("LOCATION", true, 8f, true),
-                Ui.Label("Weather for", true), Ui.Row(weatherIs, findTown),
-                Ui.Label("Map centred on", true), Ui.Row(mapIs, findAddress, sameAsTown),
-                mapHint,
-                Ui.Row(Ui.Label("Your ADS-B receiver's address (if you have one)"), pi, savePi, findPi,
-                    Ui.Button("Open its web page", () =>
-                    {
-                        string address = pi.Text.Trim();
-                        if (!System.Text.RegularExpressions.Regex.IsMatch(address, @"^[A-Za-z0-9.-]{1,60}(:\d{1,5})?(/[A-Za-z0-9_-]{1,20})?$")) { whereNote.Text = "Type or search for the receiver's address first."; return; }
-                        SettingsForm.Open("http://" + address + "/");
-                    }),
-                    Ui.Label("like 192.168.1.20:8080", true)),
-                whereNote);
-            // What the tracker screen shows.
-            var showNote = Ui.Label("", true);
-            var parts = new[] { "weather", "Weather panel (left side)", "forecast", "5-day forecast (bottom row)", "overhead", "Big flight card when a plane is overhead",
-                "ovAirline", "On the big card: airline or owner", "ovRoute", "On the big card: route (from \u2192 to)", "ovProgress", "On the big card: how far along the route, and time to go",
-                "ovType", "On the big card: aircraft brand, type and code", "ovReg", "On the big card: tail number", "ovStats", "On the big card: altitude, speed and age", "ovPhoto", "On the big card: photo of the plane",
-                "rings", "Distance rings on the map", "airports", "Airport markers on the map", "cards", "Plane cards on the map", "airline", "On plane cards: airline or owner", "type", "On plane cards: aircraft type",
-                "route", "On plane cards: route (from \u2192 to)", "altspeed", "On plane cards: altitude and speed" };
-            var switches = new List<Control> { Ui.Label("WHAT TO SHOW", true, 8f, true) };
-            for (int i = 0; i < parts.Length; i += 2)
+            var openPi = Ui.Button("Open web page", () =>
             {
-                string key = parts[i];
-                var sw = new Toggle { Text = parts[i + 1], AutoSize = true, Checked = !settings.Hides(key), Margin = new Padding(key == "airline" || key == "type" || key == "route" || key == "altspeed" || key.StartsWith("ov") && key != "overhead" ? 22 : 0, 0, 0, 6) };
+                string at = pi.Text.Trim();
+                if (!System.Text.RegularExpressions.Regex.IsMatch(at, @"^[A-Za-z0-9.-]{1,60}(:\d{1,5})?(/[A-Za-z0-9_-]{1,20})?$")) { whereNote.Text = "Type or search for the receiver's address first."; return; }
+                SettingsPages.Open("http://" + at + "/");
+            });
+            weatherRow = new SettingRow("Weather for", " ", findTown);
+            mapRow = new SettingRow("Map centred on", " ", Ui.Group(sameAsTown, findAddress));
+            var whereCard = Ui.Section("Location", "'Overhead' is measured from the map centre. An address you search is sent to OpenStreetMap, then kept on this PC and the tablet.",
+                weatherRow, mapRow,
+                new SettingRow("ADS-B receiver", "Optional. The address of your own receiver, like 192.168.1.20:8080.", Ui.Group(address, savePi, findPi, openPi), true),
+                whereNote);
+            showWhere();
+
+            // What the tracker screen shows. A choice with finer choices has them indented below it, two to a line.
+            var showNote = new Note();
+            Func<string, bool, Toggle> shows = (key, on) =>
+            {
+                var sw = new Toggle { Checked = on, AutoSize = false, Size = new Size(40, 24) };
                 sw.CheckedChanged += (s, e) =>
                 {
                     var hidden = (settings.TrackerHide ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Where(k => k != key).ToList();
@@ -572,18 +564,46 @@ namespace FireTabletManager
                     settings.Clean();
                     try { settings.Save(); updateSoon(); } catch (Exception ex) { showNote.Text = "Could not save: " + ex.Message; }
                 };
-                switches.Add(sw);
-            }
-            switches.Add(Ui.Label("The flight number always shows on a plane card.", true));
-            switches.Add(showNote);
+                return sw;
+            };
+            Func<string, string, string, SettingRow> main = (key, name, explain) => new SettingRow(name, explain, shows(key, !settings.Hides(key)));
+            Func<string[], Control> finer = parts =>
+            {
+                var grid = new FlowLayoutPanel { AutoSize = true, MaximumSize = new Size(660, 0), MinimumSize = new Size(660, 0), WrapContents = true, Margin = new Padding(0, 0, 0, 8), Padding = new Padding(18, 0, 0, 0) };
+                for (int i = 0; i < parts.Length; i += 2)
+                {
+                    var sw = shows(parts[i], !settings.Hides(parts[i]));
+                    sw.Text = parts[i + 1]; sw.Size = new Size(312, 28); sw.Margin = new Padding(0, 0, 8, 2);
+                    grid.Controls.Add(sw);
+                }
+                return grid;
+            };
+            var showCard = Ui.Section("What to show", "The flight number always shows on a plane card.",
+                main("weather", "Weather panel", "Down the left side."),
+                main("forecast", "5-day forecast", "Along the bottom."),
+                main("overhead", "Big flight card", "Appears when a plane is overhead."),
+                finer(new[] { "ovAirline", "Airline or owner", "ovRoute", "Route (from \u2192 to)", "ovProgress", "Progress and time to go", "ovType", "Aircraft brand, type and code",
+                    "ovReg", "Tail number", "ovStats", "Altitude, speed and age", "ovPhoto", "Photo of the plane" }),
+                main("rings", "Distance rings", "On the map."),
+                main("airports", "Airport markers", "On the map."),
+                main("cards", "Plane cards", "A small card beside each plane on the map."),
+                finer(new[] { "airline", "Airline or owner", "type", "Aircraft type", "route", "Route (from \u2192 to)", "altspeed", "Altitude and speed" }),
+                showNote);
+
+            var feeds = new Select(new[] { "My own ADS-B receiver (fastest)", "FlyItaly ADSB (free key, every 10 seconds)", "adsb.fi (no key, every 10 seconds)", "OpenSky (no key, every 4 minutes)" },
+                Array.IndexOf(AppSettings.AdsbSources, settings.AdsbSource ?? ""), 320);
+            feeds.SelectedIndexChanged += (s, e) => { settings.AdsbSource = AppSettings.AdsbSources[feeds.SelectedIndex]; try { settings.Save(); } catch (Exception) { } updateSoon(); };
+            var pageCard = Ui.Section("Tracker page", "Changes on this page go to the tablet by themselves a moment after you make them. Needs Node.js on this PC.",
+                new SettingRow("Plane data from", "No receiver of your own? adsb.fi needs nothing else.", feeds),
+                new SettingRow("Online choices", "New and not yet proven on a tablet. FlyItaly also needs its key in tracker-adsb.js on the tablet. With no receiver address saved, adsb.fi stands in.", null),
+                Ui.Footer(send, Ui.Button("Get an online ADS-B key", () => SettingsPages.Open("https://flyitalyadsb.com/data/api/")),
+                    Ui.Button("Tracker guide", () => SettingsPages.Open(Updater.ProjectPage + "/tree/main/flight-tracker"))),
+                result);
+
             say = text => { result.Text = whereNote.Text = showNote.Text = text; };
-            var both = Column();
-            both.Controls.Add(whereCard);
-            both.Controls.Add(Ui.Stack(switches.ToArray()));
-            both.Controls.Add(Ui.Stack(Ui.Label("TRACKER PAGE", true, 8f, true), Ui.Row(Ui.Label("Plane data from"), feeds), note,
-                Ui.Row(send, Ui.Button("Get an online ADS-B key", () => SettingsForm.Open("https://flyitalyadsb.com/data/api/")),
-                    Ui.Button("Tracker guide", () => SettingsForm.Open(Updater.ProjectPage + "/tree/main/flight-tracker"))), result));
-            return both;
+            var all = Column();
+            all.Controls.AddRange(new Control[] { whereCard, showCard, pageCard });
+            return all;
         }
 
         // Puts the current page and settings on each tablet and reloads it. Returns what happened, one line per tablet.
@@ -710,13 +730,25 @@ namespace FireTabletManager
             {
                 var info = await Task.Run(() => Fully.Json(card.Tablet, "getDeviceInfo", null));
                 card.Head.Text = "\u25CF Online"; card.Head.ForeColor = Ui.ColorOf(Light.Ok);
-                card.TileDetail.Text = Fully.Describe(info);
+                card.TileDetail.Visible = false; card.TileStats.Visible = true;
                 card.Detail.Visible = false; card.Stats.Visible = true;
                 object v, plugged;
                 int level = info.TryGetValue("batteryLevel", out v) && v != null ? (int)Convert.ToDouble(v) : -1;
                 bool charging = (info.TryGetValue("isPlugged", out plugged) || info.TryGetValue("plugged", out plugged)) && true.Equals(plugged);
                 card.Battery.Set(level < 0 ? "\u2013" : level + "%" + (charging ? "  charging" : ""), level, level >= 0 && level < 20 ? Ui.ColorOf(Light.Bad) : Ui.ColorOf(Light.Ok));
-                card.Screen.Set(info.TryGetValue("isInScreensaver", out v) ? (true.Equals(v) ? "Dark" : "On") : "\u2013");
+                card.TileBattery.Caption = charging ? "Charging" : "Battery";
+                card.TileBattery.Set(level < 0 ? "\u2013" : level + "%", level, level >= 0 && level < 20 ? Ui.ColorOf(Light.Bad) : Ui.ColorOf(Light.Ok));
+                string screen = info.TryGetValue("isInScreensaver", out v) ? (true.Equals(v) ? "Dark" : "On") : "\u2013";
+                card.Screen.Set(screen); card.TileScreen.Set(screen);
+                double free, total;
+                if (Fully.Storage(info, out free, out total))
+                {
+                    int left = (int)Math.Round(free * 100 / total);
+                    var tint = left < 10 ? Ui.ColorOf(Light.Bad) : Ui.Blue;
+                    card.Space.Caption = "Free of " + Fully.Gigabytes(total);
+                    card.Space.Set(Fully.Gigabytes(free), left, tint); card.TileSpace.Set(Fully.Gigabytes(free), left, tint);
+                }
+                else { card.Space.Caption = "Free space"; card.Space.Set("\u2013"); card.TileSpace.Set("\u2013"); }
                 string page = (info.TryGetValue("currentPage", out v) || info.TryGetValue("currentPageUrl", out v)) && v != null ? v.ToString().Split('?')[0] : "";
                 card.Showing.Set(page.Length == 0 ? "\u2013" : page.Substring(page.TrimEnd('/').LastIndexOf('/') + 1));
                 string model = Fully.TabletType(info);
@@ -735,6 +767,7 @@ namespace FireTabletManager
                 card.Head.Text = login ? "\u25CF Needs the password" : "\u25CF Not responding";
                 card.Head.ForeColor = Ui.ColorOf(login ? Light.Busy : Light.Bad);
                 card.Detail.Visible = true; card.Stats.Visible = false;
+                card.TileDetail.Visible = true; card.TileStats.Visible = false;
                 card.Detail.Text = card.TileDetail.Text = login ? "Press Log in and type the tablet's Remote Admin password." : e.Message;
                 card.LogIn.Visible = login;
                 TrayState(card, login ? Light.Busy : Light.Bad, login ? "Needs the password" : "Offline");

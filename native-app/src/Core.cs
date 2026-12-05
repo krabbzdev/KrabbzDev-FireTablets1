@@ -351,6 +351,24 @@ namespace FireTabletManager
             { "KFQUWI", "Fire 7 (2022)" }, { "KFMUWI", "Fire 7 (2019)" }, { "KFAUWI", "Fire 7 (2017)" }
         };
 
+        // Room on the tablet's internal storage, in bytes. False when the tablet does not report it.
+        public static bool Storage(IDictionary<string, object> info, out double free, out double total)
+        {
+            free = total = 0;
+            object f, t;
+            if (!info.TryGetValue("internalStorageFreeSpace", out f) || !info.TryGetValue("internalStorageTotalSpace", out t) || f == null || t == null) return false;
+            if (!double.TryParse(Convert.ToString(f, System.Globalization.CultureInfo.InvariantCulture), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out free)) return false;
+            if (!double.TryParse(Convert.ToString(t, System.Globalization.CultureInfo.InvariantCulture), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out total)) return false;
+            return free >= 0 && total > 0 && free <= total;
+        }
+
+        public static string Gigabytes(double bytes)
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            double gb = bytes / (1024d * 1024 * 1024);
+            return gb >= 1 ? gb.ToString(gb >= 100 ? "0" : "0.#", inv) + " GB" : (bytes / (1024d * 1024)).ToString("0", inv) + " MB";
+        }
+
         public static string Describe(IDictionary<string, object> info)
         {
             var bits = new List<string>();
