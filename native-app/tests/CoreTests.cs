@@ -82,13 +82,13 @@ static class CoreTests
         var file = Path.Combine(Path.GetTempPath(), "ftm-settings-test.json");
         File.Delete(file);
         var fresh = AppSettings.Load(file);
-        Check(fresh.AutoUpdate && fresh.NotifyOnFail && fresh.DarkFrom == 21 && fresh.DarkUntil == 8 && fresh.PhotoSeconds == 30, "default settings");
+        Check(fresh.AutoUpdate && fresh.NotifyOnFail && fresh.DarkFrom == 21 && fresh.DarkUntil == 8 && fresh.PhotoSeconds == 12, "default settings");
         fresh.DarkFrom = 23; fresh.DarkUntil = 6; fresh.PhotoSeconds = 45; fresh.Save(file);
         Check(AppSettings.Load(file).FrameJson() == "{\"offStart\":23,\"offEnd\":6,\"seconds\":45,\"darkAgain\":60,\"labels\":true,\"timer\":true,\"transitions\":true}", "settings saved and read back");
         Check(AppSettings.Load(file).TrackerScript() == "window.TRACKER_LOCAL = {\"offStart\":23,\"offEnd\":6,\"darkAgain\":60,\"adsb\":\"adsbfi\"};\n", "tracker settings script");
         File.WriteAllText(file, "{\"DarkFrom\":99,\"PhotoSeconds\":0,\"Appearance\":\"pink\"}");
         var odd = AppSettings.Load(file);
-        Check(odd.DarkFrom == 21 && odd.PhotoSeconds == 30 && odd.Appearance == "windows" && odd.AutoUpdate, "odd settings fall back");
+        Check(odd.DarkFrom == 21 && odd.PhotoSeconds == 12 && odd.Appearance == "windows" && odd.AutoUpdate, "odd settings fall back");
         File.Delete(file);
 
         Console.WriteLine(failed == 0 ? "All tests passed." : failed + " test(s) failed.");
