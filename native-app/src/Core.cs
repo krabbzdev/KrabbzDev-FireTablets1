@@ -125,7 +125,7 @@ namespace FireTabletManager
         public AppSettings()
         {
             Appearance = "windows"; NotifyOnFail = true; AutoUpdate = true; CheckHours = 24;
-            DarkFrom = 21; DarkUntil = 8; PhotoSeconds = 30; DarkAgainSeconds = 60; SyncHour = 3; SyncDays = ""; SyncEveryHours = 4;
+            DarkFrom = 21; DarkUntil = 8; PhotoSeconds = 12; DarkAgainSeconds = 60; SyncHour = 3; SyncDays = ""; SyncEveryHours = 4;
         }
 
         public static string DefaultFile { get { return Path.Combine(Store.DataDir, "settings.json"); } }
@@ -136,7 +136,7 @@ namespace FireTabletManager
             if (CheckHours < 1 || CheckHours > 168) CheckHours = 24;
             if (DarkFrom < 0 || DarkFrom > 23) DarkFrom = 21;
             if (DarkUntil < 0 || DarkUntil > 23) DarkUntil = 8;
-            if (PhotoSeconds < 5 || PhotoSeconds > 3600) PhotoSeconds = 30;
+            if (PhotoSeconds < 5 || PhotoSeconds > 3600) PhotoSeconds = 12;
             if (DarkAgainSeconds < 10 || DarkAgainSeconds > 3600) DarkAgainSeconds = 60;
             if (Array.IndexOf(AdsbSources, AdsbSource ?? "") < 0) AdsbSource = "";
             AdsbSource = AdsbSource ?? "";

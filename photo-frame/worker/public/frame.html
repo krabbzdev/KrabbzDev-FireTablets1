@@ -45,7 +45,7 @@ else if (!window.FEED) { window.FEED = location.origin + '/photos.json' + locati
 </script>
 <script>
 (function () {
-  var SECONDS = 30;                 // time per photo
+  var SECONDS = 12;                 // time per photo
   var DIM_START = 20, DIM_END = 8;  // low brightness from 8 PM to 8 AM
   var NIGHT_PCT = 10, DAY_PCT = 80;
   var SHOW_TIMER = true, USE_TRANSITIONS = true; // switches in the app
@@ -118,7 +118,7 @@ else if (!window.FEED) { window.FEED = location.origin + '/photos.json' + locati
   var nextAt = 0; // when the next photo is due (for the countdown)
   function next() {
     if (!list.length) { return; }
-    nextAt = new Date().getTime() + (SECONDS || 30) * 1000;
+    nextAt = new Date().getTime() + (SECONDS || 12) * 1000;
     if (pos >= order.length) { shuffle(); }
     var it = list[order[pos++]], src = typeof it === 'string' ? it : it.u, img = new Image(), t0 = new Date().getTime();
     img.onload = function () { // fade only once the photo is decoded, and fade it IN over the old one (no dip to black)
@@ -197,7 +197,7 @@ else if (!window.FEED) { window.FEED = location.origin + '/photos.json' + locati
     SHOW_TIMER = o.showTimer !== false; USE_TRANSITIONS = o.transitions !== false;
     $('count').style.display = SHOW_TIMER ? '' : 'none';
     var m = $('bmsg'); m.textContent = o.message || ''; m.style.display = o.message ? 'block' : 'none';
-    var sec = o.seconds || 30;
+    var sec = o.seconds || 12;
     if (sec !== SECONDS || !tick) { SECONDS = sec; clearInterval(tick); tick = setInterval(next, SECONDS * 1000); }
     applyDim();
   }
