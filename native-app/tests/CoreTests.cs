@@ -23,6 +23,7 @@ static class CoreTests
         job.Result = 267011; job.Last = new DateTime(1999, 11, 30); Check(SyncJudge.Judge(job, null, now).Light == Light.Busy, "never ran");
         job.State = 1; Check(SyncJudge.Judge(job, null, now).Light == Light.Bad, "disabled");
         Check(SyncJudge.Judge(new JobInfo(), null, now).Light == Light.None, "no job");
+        job.State = 3; job.Result = 0; job.Last = now.AddHours(-9); job.Headless = false; Check(SyncJudge.Judge(job, null, now).Head == "Nightly job needs updating", "old job that opens a window");
 
         Check(Store.IsHomeAddress("192.168.1.146") && Store.IsHomeAddress("192.168.1.5") && Store.IsHomeAddress("172.20.0.1"), "home addresses");
         Check(!Store.IsHomeAddress("8.8.8.8") && !Store.IsHomeAddress("172.40.0.1") && !Store.IsHomeAddress("192.168.1.999") && !Store.IsHomeAddress("evil.example"), "other addresses refused");

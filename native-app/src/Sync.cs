@@ -62,7 +62,9 @@ namespace FireTabletManager
                 dynamic service = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service"));
                 service.Connect();
                 dynamic task = service.GetFolder("\\").GetTask(TaskName);
-                return new JobInfo { Exists = true, State = (int)task.State, Result = unchecked((int)task.LastTaskResult), Last = (DateTime)task.LastRunTime, Next = (DateTime)task.NextRunTime };
+                bool headless = true;
+                try { headless = !Path.GetFileName(((object)task.Definition.Actions.Item(1).Path).ToString().Trim('"')).Equals("node.exe", StringComparison.OrdinalIgnoreCase); } catch (Exception) { /* cannot tell: assume it is fine */ }
+                return new JobInfo { Exists = true, State = (int)task.State, Result = unchecked((int)task.LastTaskResult), Last = (DateTime)task.LastRunTime, Next = (DateTime)task.NextRunTime, Headless = headless };
             }
             catch (FileNotFoundException) { return new JobInfo { Exists = false }; }
             catch (Exception e)
@@ -84,7 +86,7 @@ namespace FireTabletManager
         }
 
         // Runs sync.js once. Calls back with each line, links hidden; returns the saved result.
-        public static ManualRun Run(Action<string> line, bool full = false)
+        public static ManualRun Run(Action<string> line, bool full = false, bool scheduled = false)
         {
             var log = new StringBuilder();
             Action<string> add = text =>
@@ -99,7 +101,7 @@ namespace FireTabletManager
             {
                 string node = NodePath();
                 if (node == null) throw new Exception("Node.js is not installed on this PC. Use Install Node.js.");
-                var start = new ProcessStartInfo(node, full ? "sync.js --full" : "sync.js")
+                var start = new ProcessStartInfo(node, scheduled ? "sync.js" : full ? "sync.js --full --no-retry" : "sync.js --no-retry") // a person is watching a manual run, so it reports a failure at once; the nightly run tries again by itself
                 {
                     WorkingDirectory = Folder, UseShellExecute = false, CreateNoWindow = true,
                     RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true,
@@ -119,9 +121,16 @@ namespace FireTabletManager
             }
             catch (Exception e) { add(e.Message); }
             var run = new ManualRun { At = DateTime.Now, Code = code, Log = log.ToString() };
-            try { Directory.CreateDirectory(Store.DataDir); File.WriteAllText(ManualFile, new JavaScriptSerializer().Serialize(run)); }
+            try { Directory.CreateDirectory(Store.DataDir); File.WriteAllText(scheduled ? Path.Combine(Store.DataDir, "last-nightly.json") : ManualFile, new JavaScriptSerializer().Serialize(run)); }
             catch (IOException) { }
             return run;
+        }
+
+        // What the Windows job runs (FireTabletManager.exe --sync): the same sync, with no console window. The result code goes back to Task Scheduler.
+        public static int RunScheduled()
+        {
+            var run = Run(text => { }, false, true);
+            return run.Code == 0 ? 0 : 1;
         }
 
         // Sends the tracker page and its settings to a tracker tablet, with the same Node.js sender (and firewall rule) as the photos.
@@ -166,10 +175,10 @@ namespace FireTabletManager
             return Elevated(
                 "Remove-NetFirewallRule -DisplayName " + Quote(TaskName) + " -ErrorAction SilentlyContinue\n" +
                 "New-NetFirewallRule -DisplayName " + Quote(TaskName) + " -Direction Inbound -Action Allow -Program " + Quote(node) + " -RemoteAddress LocalSubnet | Out-Null\n" +
-                "$a = New-ScheduledTaskAction -Execute " + Quote(node) + " -Argument 'sync.js' -WorkingDirectory " + Quote(Folder) + "\n" +
+                "$a = New-ScheduledTaskAction -Execute " + Quote(Application.ExecutablePath) + " -Argument '--sync' -WorkingDirectory " + Quote(Folder) + "\n" +
                 "$p = New-ScheduledTaskPrincipal -UserId " + Quote(user) + " -LogonType Interactive\n" +
                 "$t = " + settings.TriggerScript() + "\n" + settings.RepeatScript() +
-                "Register-ScheduledTask -TaskName " + Quote(TaskName) + " -Force -Action $a -Principal $p -Trigger $t -Settings (New-ScheduledTaskSettingsSet -StartWhenAvailable) | Out-Null");
+                "Register-ScheduledTask -TaskName " + Quote(TaskName) + " -Force -Action $a -Principal $p -Trigger $t -Settings (New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 2) -MultipleInstances IgnoreNew -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 5)) | Out-Null");
         }
 
         public static bool RemoveNightly()

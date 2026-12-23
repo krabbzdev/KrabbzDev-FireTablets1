@@ -404,6 +404,7 @@ namespace FireTabletManager
         public int Result;      // 0 ok, 267009 running, 267011 never ran
         public DateTime Last;
         public DateTime Next;
+        public bool Headless = true; // false: the job still starts Node.js directly, which opens a console window on every run
     }
 
     // Finds a town's position and time zone by name (Open-Meteo's free place search).
@@ -553,6 +554,7 @@ namespace FireTabletManager
             string next = job.Next.Year >= 2020 ? " Next run: " + When(job.Next) + "." : "";
             if (job.State == 4) return new Verdict(Light.Busy, "Nightly sync is running", "");
             if (job.State == 1) return new Verdict(Light.Bad, "Nightly job is turned off", "Press Set up nightly sync to turn it back on.");
+            if (!job.Headless) return new Verdict(Light.Bad, "Nightly job needs updating", "Press More > Set up nightly sync once. It stops the pop-up window and lets a failed sync try again by itself.");
             if (manual != null && (!ran || manual.At > job.Last))
             {
                 if (manual.Code != 0) return new Verdict(Light.Bad, "Last sync failed", "Manual run, " + When(manual.At) + "." + next);

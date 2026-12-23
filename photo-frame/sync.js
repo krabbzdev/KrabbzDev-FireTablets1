@@ -41,6 +41,15 @@ function frameSettings(dir) {
 // Lines starting with @progress are for the app's progress bar: percent, then what is happening.
 function progress(pct, text) { console.log('@progress ' + Math.round(pct) + ' ' + text); }
 
+// fetch that gives up after ms milliseconds. Without this a stalled connection waits forever: the nightly run sat at "Reading the album" until Windows killed it (code 267014).
+function fetchT(url, opts, ms) {
+  opts = Object.assign({}, opts || {}, { signal: AbortSignal.timeout(ms || 30000) });
+  return fetch(url, opts).catch(function (e) {
+    if (e && (e.name === 'TimeoutError' || e.name === 'AbortError')) { var t = new Error('no answer from ' + new URL(url).host + ' after ' + Math.round((ms || 30000) / 1000) + ' seconds'); t.cause = { code: 'ETIMEDOUT' }; throw t; }
+    throw e;
+  });
+}
+
 async function download(host, token, want, delayMs, onPhoto) {
   var got = {}, left = want, why = {};
   for (var round = 1; round <= 3 && left.length; round++) {
@@ -57,7 +66,7 @@ async function download(host, token, want, delayMs, onPhoto) {
       if (!it) { why[left[i].guid] = 'no link from Apple'; again.push(left[i]); continue; }
       try {
         var loc = locs[it.url_location];
-        var r = await fetch(loc.scheme + '://' + loc.hosts[0] + it.url_path);
+        var r = await fetchT(loc.scheme + '://' + loc.hosts[0] + it.url_path, {}, 90000);
         if (!r.ok) { throw new Error('HTTP ' + r.status); }
         got[left[i].guid] = Buffer.from(await r.arrayBuffer());
         if (onPhoto) { onPhoto(Object.keys(got).length, want.length); }
@@ -78,8 +87,8 @@ function hostOf(token) {
 
 async function post(host, token, endpoint, body) {
   for (var tries = 0; tries < 3; tries++) {
-    var res = await fetch('https://' + host + '/' + token + '/sharedstreams/' + endpoint,
-      { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body) });
+    var res = await fetchT('https://' + host + '/' + token + '/sharedstreams/' + endpoint,
+      { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body) }, 45000);
     if (res.status === 330) { // Apple says: use another host
       var j = await res.json(); host = j['X-Apple-MMe-Host']; continue;
     }
@@ -149,7 +158,7 @@ async function placeName(gps) { // coordinates are rounded to ~1 km before they 
   var wait = lastLookup + 1100 - Date.now(); if (wait > 0) { await new Promise(function (r) { setTimeout(r, wait); }); } // the place service allows 1 request a second
   lastLookup = Date.now();
   try {
-    var res = await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&lat=' + gps.lat.toFixed(2) + '&lon=' + gps.lon.toFixed(2), { headers: { 'User-Agent': 'KrabbzDev-PhotoFrame/1.0' } });
+    var res = await fetchT('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&lat=' + gps.lat.toFixed(2) + '&lon=' + gps.lon.toFixed(2), { headers: { 'User-Agent': 'KrabbzDev-PhotoFrame/1.0' } }, 15000);
     if (!res.ok) { return ''; } // not remembered: try again next time
     var a = (await res.json()).address || {};
     places[key] = [a.city || a.town || a.village || a.hamlet || a.county, a.country_code === 'us' ? a.state : a.country].filter(Boolean).join(', ');
@@ -200,7 +209,7 @@ function push(zipBuf, to) { // to = { ip, id, dirs } to send somewhere other tha
       var url = 'http://' + myIp() + ':' + srv.address().port + '/photoframe.zip', last = '', tried = [];
       try {
         for (var i = 0; i < DIRS.length; i++) {
-          var r = await fetch('http://' + TABLET + ':2323/loadZipFile?' + q + 'type=json&dir=' + encodeURIComponent(DIRS[i]) + '&url=' + encodeURIComponent(url));
+          var r = await fetchT('http://' + TABLET + ':2323/loadZipFile?' + q + 'type=json&dir=' + encodeURIComponent(DIRS[i]) + '&url=' + encodeURIComponent(url), {}, 30000);
           last = (await r.text()).slice(0, 160);
           var accepted = r.ok && !/"status"\s*:\s*"Error"/i.test(last);
           // A folder the tablet turns down is normal (the next spelling is tried), so only the outcome is reported.
@@ -260,7 +269,7 @@ async function main() {
   names.forEach(function (n) { delete n.g; });
   result.failed.forEach(function (x) { console.error('skip ' + x.guid.replace(/[^A-Za-z0-9-]/g, '') + '.jpg: ' + x.why); });
   if (result.failed.length) { console.error(result.failed.length + ' of ' + guids.length + ' photo(s) still failed after 3 tries.'); }
-  if (!names.length) { console.error('No photos could be downloaded; leaving the tablet as it is.'); process.exit(1); }
+  if (!names.length) { throw new Error('No photos could be downloaded; leaving the tablet as it is.'); }
   var photoFiles = files.slice();
   try { fs.writeFileSync(PLACES_FILE, JSON.stringify(places)); } catch (e) { /* cache only */ }
   files.push({ name: 'photos.js', data: Buffer.from('window.PHOTOS = ' + JSON.stringify(names) + ';\nwindow.SETTINGS = ' + JSON.stringify(frameSettings()) + ';\n') });
@@ -286,11 +295,28 @@ async function main() {
   if (failed) { throw new Error(failed + ' of ' + list.length + ' photo tablet(s) did not get the photos.'); }
 }
 
+// A failed run (network down, Apple or the tablet briefly away) is tried again after a pause, up to 3 times in all.
+// Photos already sent are remembered in synced.json, so each try only does what is left.
+async function withRetries(run, tries, pauseMs, say) {
+  for (var attempt = 1; ; attempt++) {
+    try { return await run(); }
+    catch (e) {
+      if (attempt >= tries) { throw e; }
+      var wait = pauseMs * attempt;
+      say('Attempt ' + attempt + ' of ' + tries + ' failed: ' + describe(e) + '. Trying again in ' + Math.round(wait / 1000) + ' seconds.');
+      await new Promise(function (r) { setTimeout(r, wait); });
+    }
+  }
+}
+function describe(e) {
+  var c = e.cause; // Node's fetch hides the real reason (DNS, TLS, proxy, firewall) in e.cause
+  return e.message + (c ? ' (' + (c.code || c.message) + (c.hostname ? ' ' + c.hostname : '') + ')' : '');
+}
+
 if (require.main === module) {
-  main().catch(function (e) {
-    var c = e.cause; // Node's fetch hides the real reason (DNS, TLS, proxy, firewall) in e.cause
-    console.error(e.message + (c ? ' (' + (c.code || c.message) + (c.hostname ? ' ' + c.hostname : '') + ')' : ''));
+  withRetries(main, process.argv.indexOf('--no-retry') >= 0 ? 1 : 3, 60000, function (m) { console.error(m); }).catch(function (e) {
+    console.error(describe(e));
     process.exit(1);
   });
 }
-module.exports = { hostOf: hostOf, tokenOf: tokenOf, pick: pick, zip: zip, push: push, parseGps: parseGps, download: download, frameSettings: frameSettings, missing: missing, readSynced: readSynced };
+module.exports = { hostOf: hostOf, tokenOf: tokenOf, pick: pick, zip: zip, push: push, parseGps: parseGps, download: download, fetchT: fetchT, withRetries: withRetries, frameSettings: frameSettings, missing: missing, readSynced: readSynced };

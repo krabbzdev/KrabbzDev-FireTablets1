@@ -54,5 +54,15 @@ var sync = require('./sync.js');
   assert.strictEqual(where, '/sdcard');
   assert.strictEqual(asked.host, '10.9.9.9:2323');
   assert.strictEqual(asked.searchParams.get('dir'), '/sdcard');
+  // a connection that never answers is given up on, and a failed run is tried again
+  global.fetch = function (url, o) { return new Promise(function (ok, bad) { o.signal.addEventListener('abort', function () { var e = new Error('aborted'); e.name = 'TimeoutError'; bad(e); }); }); };
+  var keep = setInterval(function () {}, 100); // the abort timer alone does not keep node running
+  await assert.rejects(sync.fetchT('https://stuck.test/x', {}, 50), /no answer from stuck\.test after 0 seconds/); clearInterval(keep);
+  var runs = 0, said = [];
+  assert.strictEqual(await sync.withRetries(async function () { if (++runs < 3) { throw new Error('boom'); } return 'ok'; }, 3, 1, function (m) { said.push(m); }), 'ok');
+  assert.strictEqual(runs, 3); assert.strictEqual(said.length, 2);
+  runs = 0;
+  await assert.rejects(sync.withRetries(async function () { runs++; throw new Error('still down'); }, 3, 1, function () {}), /still down/);
+  assert.strictEqual(runs, 3);
   console.log('sync tests passed');
 }()).catch(function (e) { console.error(e); process.exit(1); });

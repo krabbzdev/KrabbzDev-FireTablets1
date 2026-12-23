@@ -14,6 +14,8 @@ namespace FireTabletManager
         [STAThread]
         static void Main(string[] args)
         {
+            // Run by the Windows job: sync with no window at all (this program has no console), then leave.
+            if (args.Contains("--sync")) { Environment.Exit(Sync.RunScheduled()); return; }
             bool first;
             using (var only = new Mutex(true, "FireTabletManager.SingleInstance", out first))
             using (var show = new EventWaitHandle(false, EventResetMode.AutoReset, "FireTabletManager.Show"))
