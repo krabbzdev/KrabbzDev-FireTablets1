@@ -63,9 +63,7 @@ namespace FireTabletManager
             showLog.Click += (s, e) => { log.Visible = !log.Visible; showLog.Text = log.Visible ? "Hide details" : "Show details"; };
             syncOverview = Ui.Chip("Checking...");
             syncCard = Ui.Section("Photo sync on this PC", null, syncHead, syncBar, syncStep, syncDetail, syncSetup,
-                Ui.Row(syncNow, Ui.Button("iCloud album link", SetAlbum), showLog,
-                    Ui.Menu("More \u25BE", Ui.Item("Check again", async () => await CheckSync()), Ui.Item("Full sync (send every photo again)", FullSync), Ui.Item("Set up nightly sync", SetUpNightly), 
-                        Ui.Item("Turn off nightly sync", RemoveNightly), Ui.Item("Install Node.js", InstallNode))),
+                Ui.Row(syncNow, Ui.Button("iCloud album link", SetAlbum), showLog, FixJobButton(), SyncMenu()),
                 log);
 
             // Left: the list of pages. Right: the page.
@@ -191,6 +189,24 @@ namespace FireTabletManager
         }
 
         // ---- sync ----
+        // The sync's More menu, built fresh for each place it is shown (a menu item can only live in one menu), so the pages cannot drift apart.
+        Button SyncMenu()
+        {
+            return Ui.Menu("More \u25BE", Ui.Item("Check again", async () => await CheckSync()), Ui.Item("Full sync (send every photo again)", FullSync), Ui.Item("Set up nightly sync", SetUpNightly),
+                Ui.Item("Turn off nightly sync", RemoveNightly), Ui.Item("Install Node.js", InstallNode));
+        }
+
+        // Shown only while the Windows job is the old kind (opens a window, never retries): one click runs Set up nightly sync.
+        readonly List<Button> fixJobButtons = new List<Button>();
+        bool jobNeedsFix;
+        Button FixJobButton()
+        {
+            var b = Ui.Button("Update nightly job", SetUpNightly, true);
+            b.Visible = jobNeedsFix;
+            fixJobButtons.RemoveAll(x => x.IsDisposed);
+            fixJobButtons.Add(b);
+            return b;
+        }
         async Task CheckSync()
         {
             if (syncing) { Show(new Verdict(Light.Busy, "Syncing now...", "This takes a few minutes.")); return; }
@@ -209,6 +225,8 @@ namespace FireTabletManager
             syncHead.ForeColor = Ui.ColorOf(v.Light);
             syncDetail.Text = v.Detail;
             syncOverview.Text = "\u25CF " + v.Head; syncOverview.ForeColor = Ui.ColorOf(v.Light);
+            jobNeedsFix = v.Head == "Nightly job needs updating";
+            foreach (var b in fixJobButtons) if (!b.IsDisposed) b.Visible = jobNeedsFix;
             var missing = new List<string>();
             if (!Sync.HasAlbum) missing.Add("the iCloud album link");
             if (Sync.NodePath() == null) missing.Add("Node.js");
@@ -395,7 +413,7 @@ namespace FireTabletManager
 
             var firstFrame = tablets.FirstOrDefault(t => t.Role == "photos");
             var syncRow = new List<Control> { Ui.Button("Sync now", "sync", SyncNow) };
-            if (firstFrame != null) syncRow.Add(Ui.Button("Open " + firstFrame.Name, () => ShowTab(firstFrame.Id)));
+            if (firstFrame != null) { syncRow.Add(Ui.Button("Open " + firstFrame.Name, () => ShowTab(firstFrame.Id))); syncRow.Add(FixJobButton()); syncRow.Add(SyncMenu()); }
             overviewPage = Column();
             if (tablets.Count == 0) overviewPage.Controls.Add(Ui.Stack(Ui.Label("No tablets yet", false, 12f, true), Ui.Label("Add your first tablet to get started.", true), Ui.Button("Set up a tablet", "plus", () => { if (Dialogs.Setup(this, tablets, true)) TabletsChanged(); }, true)));
             overviewPage.Controls.Add(tiles);
