@@ -419,7 +419,7 @@ namespace FireTabletManager
             System.Net.ServicePointManager.SecurityProtocol |= System.Net.SecurityProtocolType.Tls12;
             using (var web = new System.Net.WebClient { Encoding = System.Text.Encoding.UTF8 })
             {
-                web.Headers["User-Agent"] = "KrabbzDev-FireTabletMonitor (github.com/krabbzdev/KrabbzDev-FireTablets1)";
+                web.Headers["User-Agent"] = "AlexaTabletManagement (github.com/krabbzdev/KrabbzDev-FireTablets1)";
                 return web.DownloadString(url);
             }
         }
@@ -463,7 +463,8 @@ namespace FireTabletManager
     // The backup file itself: one JSON file holding the setup's files by name.
     public static class BackupFile
     {
-        const string App = "KrabbzDev-FireTabletMonitor";
+        const string App = "Alexa Tablet Management";
+        const string OldApp = "KrabbzDev-FireTabletMonitor"; // backups made before the rename still restore
         static readonly string[] Known = { "tablets.json", "settings.json", "passwords.json", "album.txt" };
 
         public static string Pack(Dictionary<string, string> files, DateTime made)
@@ -478,7 +479,7 @@ namespace FireTabletManager
             try { d = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(json); }
             catch (Exception) { throw new Exception("That file is not a backup from this app."); }
             object app, files;
-            if (d == null || !d.TryGetValue("app", out app) || !App.Equals(app) || !d.TryGetValue("files", out files) || !(files is Dictionary<string, object>))
+            if (d == null || !d.TryGetValue("app", out app) || !(App.Equals(app) || OldApp.Equals(app)) || !d.TryGetValue("files", out files) || !(files is Dictionary<string, object>))
                 throw new Exception("That file is not a backup from this app.");
             var found = new Dictionary<string, string>();
             foreach (var pair in (Dictionary<string, object>)files)

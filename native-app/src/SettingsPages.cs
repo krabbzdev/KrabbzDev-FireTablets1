@@ -88,7 +88,7 @@ namespace FireTabletManager
             var backupNote = new Note();
             var backUp = Ui.Button("Back up now", () =>
             {
-                using (var pick = new SaveFileDialog { Filter = "Backup (*.json)|*.json", FileName = "FireTabletMonitor-backup-" + DateTime.Now.ToString("yyyy-MM-dd") + ".json" })
+                using (var pick = new SaveFileDialog { Filter = "Backup (*.json)|*.json", FileName = "AlexaTabletManagement-backup-" + DateTime.Now.ToString("yyyy-MM-dd") + ".json" })
                 {
                     if (pick.ShowDialog(owner) != DialogResult.OK) return;
                     try { Backup.SaveTo(pick.FileName); backupNote.Text = "Saved to " + pick.FileName; } catch (Exception e) { backupNote.Text = "Could not save: " + e.Message; }

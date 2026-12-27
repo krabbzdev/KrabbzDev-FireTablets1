@@ -1,8 +1,8 @@
-# KrabbzDev-FireTabletMonitor
+# Alexa Tablet Management
 
 **Turn old Amazon Fire tablets into wall displays, and run them from one Windows app.**
 
-Hang a Fire tablet on the wall and it becomes a photo frame that shows your iCloud shared album, or a live flight and weather board. KrabbzDev-FireTabletMonitor sits in the Windows tray, keeps the photos fresh, turns the screens off at night, and tells you when something stops working.
+Hang a Fire tablet on the wall and it becomes a photo frame that shows your iCloud shared album, or a live flight and weather board. Alexa Tablet Management sits in the Windows tray, keeps the photos fresh, turns the screens off at night, and tells you when something stops working.
 
 [![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/krabbzdev)
 

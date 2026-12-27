@@ -327,7 +327,7 @@ namespace FireTabletManager
             pageHost.Controls.Clear();
             cards.Clear();
             var brand = Ui.Label("KrabbzDev", true, 8f, true); brand.Margin = new Padding(4, 0, 0, 0);
-            var product = Ui.Label("FireTabletMonitor", false, 12f, true); product.Margin = new Padding(4, 0, 0, 14);
+            var product = Ui.Label("Alexa Tablet Management", false, 12f, true); product.Margin = new Padding(4, 0, 0, 14);
             overviewTab = Ui.Nav("Overview", Art.Glyph("home", Ui.Ink), () => ShowTab(""));
             var tabletsHead = Ui.Label("TABLETS", true, 8f, true); tabletsHead.Margin = new Padding(4, 12, 0, 6);
             tabStrip.Controls.AddRange(new Control[] { brand, product, overviewTab, tabletsHead });

@@ -18,7 +18,7 @@ namespace FireTabletManager
     public static class Updater
     {
         public const string Repo = "krabbzdev/KrabbzDev-FireTablets1";
-        public const string AppName = "KrabbzDev-FireTabletMonitor";
+        public const string AppName = "Alexa Tablet Management";
         public const string CoffeeUrl = "https://buymeacoffee.com/krabbzdev";
         public const string ProjectPage = "https://github.com/" + Repo;
 

@@ -158,7 +158,7 @@ async function placeName(gps) { // coordinates are rounded to ~1 km before they 
   var wait = lastLookup + 1100 - Date.now(); if (wait > 0) { await new Promise(function (r) { setTimeout(r, wait); }); } // the place service allows 1 request a second
   lastLookup = Date.now();
   try {
-    var res = await fetchT('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&lat=' + gps.lat.toFixed(2) + '&lon=' + gps.lon.toFixed(2), { headers: { 'User-Agent': 'KrabbzDev-PhotoFrame/1.0' } }, 15000);
+    var res = await fetchT('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&lat=' + gps.lat.toFixed(2) + '&lon=' + gps.lon.toFixed(2), { headers: { 'User-Agent': 'AlexaTabletManagement/1.0' } }, 15000);
     if (!res.ok) { return ''; } // not remembered: try again next time
     var a = (await res.json()).address || {};
     places[key] = [a.city || a.town || a.village || a.hamlet || a.county, a.country_code === 'us' ? a.state : a.country].filter(Boolean).join(', ');

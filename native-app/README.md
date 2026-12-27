@@ -1,4 +1,4 @@
-# KrabbzDev-FireTabletMonitor (Windows)
+# Alexa Tablet Management (Windows)
 
 A tray app for the Fire tablets, built like BusyLightz: C#, no installs needed to run it, MSI installer built by GitHub.
 
@@ -25,14 +25,14 @@ One window with a sidebar: **Overview** (a tile per tablet and the sync state), 
 - **Update this tablet** and **Save and send to tablets** put the page and settings on the tablets and reload them in seconds, without a full photo sync. **Sync now** also reloads the photo frames when it finishes.
 
 ## Where it runs
-**Shared iCloud Photo Frame needs a helper app on a Windows PC to do the sync.** The tablet cannot fetch the album by itself. The helper is KrabbzDev-FireTabletMonitor: the PC must be on the same network as the tablet, switched on with someone signed in at 3 AM (or it runs when the PC is next on), and have Node.js.
+**Shared iCloud Photo Frame needs a helper app on a Windows PC to do the sync.** The tablet cannot fetch the album by itself. The helper is Alexa Tablet Management: the PC must be on the same network as the tablet, switched on with someone signed in at 3 AM (or it runs when the PC is next on), and have Node.js.
 
 **Flight and Weather Tracker requires a Raspberry Pi running as an ADS-B receiver** (tar1090 feed) on the same network as the tablet, or a free online ADS-B key (built 2026-12-04, not yet tried with a real key or on the tablet; see `flight-tracker/tracker-adsb.example.js`).
 
 A Windows PC on the same network as the tablets. Installs for one user, no admin rights (setting up the nightly job asks once).
 
 ## How to start
-Download `KrabbzDev-FireTabletMonitor-<version>.msi` from the repo's **Releases** page and run it. It starts in the tray at sign-in. The installer is not code-signed, so Windows may warn.
+Download `AlexaTabletManagement-<version>.msi` from the repo's **Releases** page and run it. It starts in the tray at sign-in. The installer is not code-signed, so Windows may warn.
 
 ## Files on the PC
 | File | Holds |
@@ -47,4 +47,4 @@ Uninstalling the app leaves these and the nightly job in place. Use **Turn off n
 ## Building
 GitHub builds on every push that touches the app (`.github/workflows/build.yml`). On a Windows PC: `.\build.ps1 -Version 1.0.0` (needs WiX 3.14).
 
-The install folder and data folder keep the old name `FireTabletManager` so upgrades keep your settings.
+The app was called KrabbzDev-FireTabletMonitor until 1.0.28. The install folder, program file (`FireTabletManager.exe`), data folder and Windows entries keep the old internal name on purpose, so an upgrade keeps your settings, the saved update key, the nightly job and start with Windows, and the old version can still restart the app after it updates.

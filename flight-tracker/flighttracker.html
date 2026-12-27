@@ -164,7 +164,7 @@
 <div id="hourly"></div>
 
 <script src="tracker-adsb.js"></script>  <!-- optional: window.ADSB_ONLINE_KEY = use online ADS-B instead of a Raspberry Pi -->
-<script src="tracker-settings.js"></script>  <!-- optional: window.TRACKER_LOCAL = screen off hours, sent by Fire Tablet Manager -->
+<script src="tracker-settings.js"></script>  <!-- optional: window.TRACKER_LOCAL = screen off hours, sent by Alexa Tablet Management -->
 <script src="tracker-config.js"></script>  <!-- optional: sets window.TRACKER_CFG, the Worker's settings address; missing = settings stay as written below -->
 <script>
 (function () {
@@ -303,7 +303,7 @@
   var manual = null, lastOff = null;   // 'off' / 'on' from the admin page's buttons; cleared when the schedule next changes
   var nightOn = null, hwDim = false, OFF_S = null, OFF_E = null, screenIsOff = false;   // screen-off hours: Fully PLUS only
   // A touch during the screen-off hours stops Fully's screensaver. Go dark again DARK_AGAIN seconds after the last touch.
-  // tracker-settings.js (sent by Fire Tablet Manager) can set the off hours and that wait.
+  // tracker-settings.js (sent by Alexa Tablet Management) can set the off hours and that wait.
   var LOCAL = window.TRACKER_LOCAL || {};
   if (typeof LOCAL.offStart === 'number' && typeof LOCAL.offEnd === 'number') { OFF_S = LOCAL.offStart; OFF_E = LOCAL.offEnd; }
   var DARK_AGAIN = LOCAL.darkAgain || 60, darkTimer = null, bound = false, ticks = 0, lastAsk = 0;

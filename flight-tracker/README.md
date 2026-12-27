@@ -3,7 +3,7 @@
 One page, `flighttracker.html`, for an Amazon Fire tablet on the wall: the time, current weather and a 5-day forecast, weather alerts, a live map of planes nearby, and a big card when one flies overhead. It is written for old tablets too (it runs on Fire OS 5, Android 5.1).
 
 ## Where it runs
-On the tablet, inside Fully Kiosk Browser, from a file on the tablet (Start URL `file:///sdcard/flighttracker.html`). The app puts it there: open the tablet's page in KrabbzDev-FireTabletMonitor and press **Update this tablet**.
+On the tablet, inside Fully Kiosk Browser, from a file on the tablet (Start URL `file:///sdcard/flighttracker.html`). The app puts it there: open the tablet's page in Alexa Tablet Management and press **Update this tablet**.
 
 ## How to set it up
 Everything is chosen on the tablet's page in the app:

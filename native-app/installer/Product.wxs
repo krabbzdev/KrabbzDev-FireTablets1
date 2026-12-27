@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Per-user install: no admin rights needed. Installs to %LOCALAPPDATA%\Programs\FireTabletManager and starts in the tray at sign-in. -->
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi" xmlns:util="http://schemas.microsoft.com/wix/UtilExtension">
-  <Product Id="*" Name="KrabbzDev-FireTabletMonitor" Language="1033" Version="$(var.Version)" Manufacturer="KrabbzDev"
+  <Product Id="*" Name="Alexa Tablet Management" Language="1033" Version="$(var.Version)" Manufacturer="KrabbzDev"
            UpgradeCode="{6E2B9C14-7A3D-4F58-9D0E-2C81B5A4F736}">
     <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" InstallPrivileges="limited" />
     <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
@@ -42,12 +42,12 @@
 
     <DirectoryRef Id="ProgramMenuFolder">
       <Component Id="Shortcut" Guid="{F59A2E70-86C1-4D3B-A4F8-07B3C9E21D65}">
-        <Shortcut Id="StartMenuShortcut" Name="KrabbzDev-FireTabletMonitor" Target="[#AppExe]" WorkingDirectory="INSTALLFOLDER" />
+        <Shortcut Id="StartMenuShortcut" Name="Alexa Tablet Management" Target="[#AppExe]" WorkingDirectory="INSTALLFOLDER" />
         <RegistryValue Root="HKCU" Key="Software\KrabbzDev\FireTabletManager" Name="Shortcut" Type="integer" Value="1" KeyPath="yes" />
       </Component>
     </DirectoryRef>
 
-    <Feature Id="Main" Title="KrabbzDev-FireTabletMonitor" Level="1">
+    <Feature Id="Main" Title="Alexa Tablet Management" Level="1">
       <ComponentRef Id="App" />
       <ComponentRef Id="SyncFiles" />
       <ComponentRef Id="Shortcut" />

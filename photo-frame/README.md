@@ -7,7 +7,7 @@ A slideshow of an iCloud shared album for an Amazon Fire tablet on the wall, wit
 - `send-tracker.js`: puts a page and its settings on a tablet without a full photo sync.
 
 ## Where it runs
-`sync.js` runs on a Windows PC on the same network as the tablet, on the schedule you choose in KrabbzDev-FireTabletMonitor. The app installs these files, runs them and shows the result, so you do not need to run anything by hand.
+`sync.js` runs on a Windows PC on the same network as the tablet, on the schedule you choose in Alexa Tablet Management. The app installs these files, runs them and shows the result, so you do not need to run anything by hand.
 
 ## How to start
 Use the app: add the tablet as a **Shared iCloud Photo Frame**, paste your album's public link, set up the sync, and press **Sync now**. See the [main README](../README.md).

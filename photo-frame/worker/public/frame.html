@@ -240,7 +240,7 @@ else if (!window.FEED) { window.FEED = location.origin + '/photos.json' + locati
       document.body.appendChild(s);
     }, 10 * 60 * 1000);
   }
-  // Copy on the tablet: dark 9 PM to 8 AM, unless photos.js brought settings chosen in Fire Tablet Manager.
+  // Copy on the tablet: dark 9 PM to 8 AM, unless photos.js brought settings chosen in Alexa Tablet Management.
   function localSettings() {
     var s = window.SETTINGS || {};
     return { offStart: s.offStart != null ? s.offStart : 21, offEnd: s.offEnd != null ? s.offEnd : 8, darkAgain: s.darkAgain, seconds: s.seconds,

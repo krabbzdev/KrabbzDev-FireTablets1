@@ -1,5 +1,5 @@
-# Builds KrabbzDev-FireTabletMonitor: runs the tests, compiles with the C# compiler that ships with Windows, makes the MSI.
-# Needs WiX 3.14 (on PATH via the WIX variable, or in tools\wix). Output: dist\KrabbzDev-FireTabletMonitor-<version>.msi
+# Builds Alexa Tablet Management: runs the tests, compiles with the C# compiler that ships with Windows, makes the MSI.
+# Needs WiX 3.14 (on PATH via the WIX variable, or in tools\wix). Output: dist\AlexaTabletManagement-<version>.msi
 param([string]$Version = '1.0.0')
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
@@ -28,8 +28,8 @@ Invoke-Tool $csc (@('/nologo', "/out:$build\TaskTest.exe") + $refs + $noMain + "
 
 @"
 using System.Reflection;
-[assembly: AssemblyTitle("KrabbzDev-FireTabletMonitor")]
-[assembly: AssemblyProduct("KrabbzDev-FireTabletMonitor")]
+[assembly: AssemblyTitle("Alexa Tablet Management")]
+[assembly: AssemblyProduct("Alexa Tablet Management")]
 [assembly: AssemblyVersion("$Version.0")]
 [assembly: AssemblyFileVersion("$Version.0")]
 [assembly: AssemblyInformationalVersion("$Version")]
@@ -41,6 +41,6 @@ Invoke-Tool $csc (@('/nologo', '/optimize+', '/target:winexe', "/win32icon:$root
 Write-Host 'Building MSI...'
 Invoke-Tool "$wix\candle.exe" @('-nologo', '-arch', 'x64', '-ext', 'WixUtilExtension', "-dVersion=$Version", "-dBuildDir=$build", "-dRepoDir=$repo",
     '-out', "$build\Product.wixobj", "$root\installer\Product.wxs")
-$msi = Join-Path $dist "KrabbzDev-FireTabletMonitor-$Version.msi"
+$msi = Join-Path $dist "AlexaTabletManagement-$Version.msi"
 Invoke-Tool "$wix\light.exe" @('-nologo', '-ext', 'WixUtilExtension', '-spdb', '-out', $msi, "$build\Product.wixobj")
 Write-Host "Built $msi"

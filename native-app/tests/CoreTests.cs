@@ -59,6 +59,7 @@ static class CoreTests
         Check(where.RepeatScript().Contains("-RepetitionInterval (New-TimeSpan -Hours 4)") && where.LongestGapHours() == 4 && new AppSettings { SyncEveryHours = 5 }.Clean().SyncEveryHours == 0, "repeat schedule");
         var packed = BackupFile.Pack(new Dictionary<string, string> { { "tablets.json", "[]" }, { "album.txt", "x" }, { "evil.exe", "no" } }, new DateTime(2026, 12, 4));
         var unpacked = BackupFile.Unpack(packed);
+        Check(BackupFile.Unpack("{\"app\":\"KrabbzDev-FireTabletMonitor\",\"files\":{\"tablets.json\":\"[]\"}}").ContainsKey("tablets.json"), "old-name backup still restores");
         bool refused = false; try { BackupFile.Unpack("{\"app\":\"other\",\"files\":{}}"); } catch (Exception) { refused = true; }
         Check(unpacked.Count == 2 && unpacked["tablets.json"] == "[]" && !unpacked.ContainsKey("evil.exe") && refused && Store.Defaults().Count == 0, "backup file");
         string near = Airports.Near(new[] { "# note", "TPA|Tampa Intl|27.9755|-82.5332|L", "CLW|Clearwater Air Park|27.9767|-82.7587|S", "JFK|Kennedy|40.6413|-73.7781|L", "X\"Y|bad|27.9|-82.5|L" }, 27.9506, -82.4572);
