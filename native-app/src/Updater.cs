@@ -47,7 +47,7 @@ namespace FireTabletManager
             Dictionary<string, object> release;
             try
             {
-                using (var reply = Get("https://api.github.com/repos/" + Repo + "/releases/latest", "application/vnd.github+json"))
+                using (var reply = GetApi("https://api.github.com/repos/" + Repo + "/releases/latest"))
                 using (var reader = new StreamReader(reply.GetResponseStream()))
                     release = (Dictionary<string, object>)new JavaScriptSerializer().DeserializeObject(reader.ReadToEnd());
             }
@@ -64,6 +64,22 @@ namespace FireTabletManager
                 if (((string)asset["name"]).EndsWith(".msi", StringComparison.OrdinalIgnoreCase))
                     return new UpdateInfo { Version = tag.TrimStart('v'), MsiPath = Download(asset) };
             throw new Exception("The newest release has no installer.");
+        }
+
+        // If the repo was renamed or moved, GitHub answers 301/302 with the new api.github.com address. Follow it (at most 3 hops),
+        // but only to api.github.com over https, so the key never goes anywhere else.
+        static HttpWebResponse GetApi(string url)
+        {
+            var reply = Get(url, "application/vnd.github+json");
+            for (int hop = 0; hop < 3 && (int)reply.StatusCode >= 300 && (int)reply.StatusCode < 400; hop++)
+            {
+                string next = reply.Headers["Location"];
+                reply.Close();
+                if (next == null || !next.StartsWith("https://api.github.com/")) throw new Exception("GitHub sent the update check somewhere unexpected.");
+                reply = Get(next, "application/vnd.github+json");
+            }
+            if ((int)reply.StatusCode >= 300 && (int)reply.StatusCode < 400) { reply.Close(); throw new Exception("GitHub kept redirecting the update check."); }
+            return reply;
         }
 
         static HttpWebResponse Get(string url, string accept)
